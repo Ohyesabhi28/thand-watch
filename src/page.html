@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thand Watch</title>
+<style>
+  :root { --bg:#0f1b2d; --card:#17263d; --ink:#eef3fa; --mute:#8fa3bf; --ok:#3ecf8e; --warn:#f5b942; --bad:#ff5d5d; --wait:#6c8cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 24px; border-bottom:1px solid #243750; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:24px; } header span { color:var(--mute); }
+  main { display:grid; grid-template-columns: minmax(300px, 420px) 1fr; gap:20px; padding:20px 24px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  section { background:var(--card); border-radius:14px; padding:18px; }
+  h2 { margin:0 0 12px; font-size:15px; text-transform:uppercase; letter-spacing:.08em; color:var(--mute); }
+  select, input, button, textarea { font:inherit; border-radius:10px; border:1px solid #2c4263; background:#0f1b2d; color:var(--ink); padding:10px 12px; }
+  textarea { width:100%; min-height:84px; resize:vertical; font-size:18px; }
+  button { cursor:pointer; background:#25406b; border-color:#34568a; } button:hover { background:#2d4d82; }
+  button.primary { background:#2f7bf6; border-color:#2f7bf6; font-weight:600; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
+  .chip { font-size:13px; padding:6px 10px; background:#1d3254; }
+  #prompt { font-size:20px; margin:0 0 12px; line-height:1.4; }
+  .mic { width:100%; font-size:20px; padding:16px; }
+  .mic.live { background:var(--bad); border-color:var(--bad); }
+  #reply { margin-top:12px; padding:12px; border-radius:10px; background:#0f1b2d; display:none; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:14px; }
+  .elder { background:#0f1b2d; border-radius:12px; padding:14px; border-left:6px solid var(--wait); }
+  .elder.ok { border-color:var(--ok); } .elder.needs_help { border-color:var(--warn); }
+  .elder.emergency, .elder.no_response { border-color:var(--bad); }
+  .name { font-size:18px; font-weight:600; display:flex; justify-content:space-between; gap:8px; }
+  .badge { font-size:12px; padding:3px 8px; border-radius:999px; background:#243750; white-space:nowrap; }
+  .ok .badge { background:var(--ok); color:#06241a; } .needs_help .badge { background:var(--warn); color:#2b1d00; }
+  .emergency .badge, .no_response .badge { background:var(--bad); color:#2b0000; } .waiting .badge { background:var(--wait); color:#05123a; }
+  .said { color:var(--mute); margin:8px 0 4px; font-size:14px; } .why { font-size:13px; }
+  .alerts { margin-top:8px; font-size:12px; color:var(--mute); border-top:1px dashed #2c4263; padding-top:6px; }
+  .empty { color:var(--mute); }
+</style>
+</head>
+<body>
+<header><h1>Thand Watch</h1><span>Daily cold-wave check-ins for elders who live alone</span></header>
+<main>
+  <section id="elderView">
+    <h2>Elder view</h2>
+    <select id="who" aria-label="Who is checking in"></select>
+    <p id="prompt" lang="hi">नमस्ते! आज आप कैसे हैं? क्या आपको ठंड लग रही है?</p>
+    <button class="mic" id="mic">🎤 बोलिए / Tap and speak</button>
+    <p style="color:var(--mute);font-size:13px">Or type your answer (Hindi, Hinglish or English):</p>
+    <textarea id="text" lang="hi" placeholder="जैसे: आज बहुत ठंड है, चक्कर आ रहा है"></textarea>
+    <div class="row">
+      <button class="chip" data-t="मैं ठीक हूँ, कंबल है और चाय पी ली">😊 ठीक हूँ</button>
+      <button class="chip" data-t="आज बहुत ठंड है, चक्कर आ रहा है">🥶 ठंड + चक्कर</button>
+      <button class="chip" data-t="main gir gaya aur saans nahi aa rahi">🚨 गिर गया</button>
+    </div>
+    <button class="primary" id="send" style="width:100%">Send check-in</button>
+    <div id="reply" role="status"></div>
+  </section>
+
+  <section>
+    <h2>Family dashboard</h2>
+    <div class="row">
+      <input id="newName" placeholder="Add an elder (e.g. Dadi)" maxlength="60">
+      <button id="add">Add</button>
+      <button id="sweep" title="Runs the same sweep the 9 AM schedule runs">Run daily sweep now</button>
+    </div>
+    <div class="grid" id="grid"></div>
+    <p class="empty" id="empty" style="display:none">No elders yet. Add one to start.</p>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const LABEL = { ok:'OK', needs_help:'Needs help', emergency:'EMERGENCY', no_response:'No response', waiting:'Waiting for check-in' };
+let elders = [];
+
+async function api(path, body) {
+  const res = await fetch(path, body ? { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body) } : undefined);
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+  return res.json();
+}
+
+function render() {
+  const sel = $('who'); const keep = sel.value;
+  sel.replaceChildren(...elders.map((e) => new Option(e.name, e.id)));
+  if (elders.some((e) => e.id === keep)) sel.value = keep;
+  $('empty').style.display = elders.length ? 'none' : 'block';
+  $('grid').replaceChildren(...elders.map((e) => {
+    const d = document.createElement('div'); d.className = `elder ${e.status}`;
+    const name = document.createElement('div'); name.className = 'name';
+    const n = document.createElement('span'); n.textContent = e.name;
+    const b = document.createElement('span'); b.className = 'badge'; b.textContent = LABEL[e.status] || e.status;
+    name.append(n, b); d.append(name);
+    if (e.lastText) { const s = document.createElement('div'); s.className = 'said'; s.lang = 'hi'; s.textContent = `"${e.lastText}"`; d.append(s); }
+    if (e.reasons && e.reasons.length) { const w = document.createElement('div'); w.className = 'why'; w.textContent = `Why: ${e.reasons.join(', ')}`; d.append(w); }
+    if (e.alerts && e.alerts.length) {
+      const a = document.createElement('div'); a.className = 'alerts';
+      a.textContent = 'Alerts sent: ' + e.alerts.map((x) => `${new Date(x.at).toLocaleTimeString()} ${x.kind.replace('_',' ')}`).join(' | ');
+      d.append(a);
+    }
+    return d;
+  }));
+}
+
+async function refresh() { try { elders = await api('/api/elders'); render(); } catch (e) { console.error(e); } }
+
+function speak(t) {
+  if (!('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(t); u.lang = 'hi-IN'; u.rate = 0.9;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+
+$('add').onclick = async () => {
+  const name = $('newName').value.trim(); if (!name) return;
+  await api('/api/elders', { name }); $('newName').value = ''; refresh();
+};
+$('sweep').onclick = async () => { const r = await api('/api/sweep', {}); await refresh(); alert(r.flagged.length ? `No response from: ${r.flagged.join(', ')}. Family alerted.` : 'Everyone who was due has checked in.'); };
+document.querySelectorAll('.chip[data-t]').forEach((c) => c.onclick = () => { $('text').value = c.dataset.t; });
+
+$('send').onclick = async () => {
+  const text = $('text').value.trim(); const elderId = $('who').value;
+  if (!elderId) { alert('Add an elder first.'); return; } if (!text) return;
+  const r = await api('/api/checkin', { elderId, text });
+  const box = $('reply'); box.style.display = 'block';
+  const msg = r.status === 'ok' ? 'शुक्रिया! ख्याल रखिए। Thank you, stay warm.'
+    : r.status === 'emergency' ? 'हमने आपके परिवार को खबर कर दी है। मदद आ रही है। Your family has been alerted.'
+    : 'कंबल ओढ़िए और गर्म चाय पीजिए। हमने परिवार को बता दिया है. Your family has been told.';
+  box.textContent = msg; speak(msg); $('text').value = ''; refresh();
+};
+
+// Speech recognition (Chrome / Edge). Falls back to typing when unavailable.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) { $('mic').disabled = true; $('mic').textContent = 'Voice not supported in this browser - type below'; }
+else {
+  const rec = new SR(); rec.lang = 'hi-IN'; rec.interimResults = false;
+  rec.onresult = (ev) => { $('text').value = ev.results[0][0].transcript; };
+  rec.onend = () => { $('mic').classList.remove('live'); };
+  $('mic').onclick = () => { speak($('prompt').textContent); setTimeout(() => { $('mic').classList.add('live'); try { rec.start(); } catch {} }, 3500); };
+}
+
+refresh(); setInterval(refresh, 5000);
+</script>
+</body>
+</html>
