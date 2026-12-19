@@ -1,7 +1,17 @@
 import { readFileSync } from 'node:fs';
-import { createElder, listElders, checkin, sweep } from './common.mjs';
+import { createElder, listElders, checkin, sweep, resetAll } from './common.mjs';
 
 const page = readFileSync(new URL('./page.html', import.meta.url), 'utf8');
+// Icons exported from the Figma design, served from the bundle. Only plain file names are accepted.
+const assetCache = new Map();
+function asset(file) {
+  if (!/^[a-z0-9-]+\.svg$/.test(file || '')) return null;
+  if (!assetCache.has(file)) {
+    try { assetCache.set(file, readFileSync(new URL(`./assets/${file}`, import.meta.url), 'utf8')); }
+    catch { return null; }
+  }
+  return assetCache.get(file);
+}
 const json = (code, body) => ({ statusCode: code, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 export const handler = async (event) => {
@@ -10,6 +20,12 @@ export const handler = async (event) => {
   try {
     if (method === 'GET' && path === '/') {
       return { statusCode: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff' }, body: page };
+    }
+    if (method === 'GET' && path.startsWith('/assets/')) {
+      const svg = asset(path.slice('/assets/'.length));
+      return svg
+        ? { statusCode: 200, headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400' }, body: svg }
+        : json(404, { error: 'not found' });
     }
     const body = event.body ? JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString() : event.body) : {};
 
@@ -31,6 +47,10 @@ export const handler = async (event) => {
     // Demo helper: run the daily sweep now, flagging elders who have not answered yet.
     if (method === 'POST' && path === '/api/sweep') {
       return json(200, { flagged: await sweep(0, { onlyWaiting: true }) });
+    }
+    // Demo helper: clear all demo data so the video can be re-recorded from a clean state.
+    if (method === 'POST' && path === '/api/reset') {
+      return json(200, { deleted: await resetAll() });
     }
     return json(404, { error: 'not found' });
   } catch (err) {

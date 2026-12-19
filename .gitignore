@@ -2,3 +2,5 @@
 node_modules/
 samconfig.toml
 *.log
+packaged.yaml
+design/_frame-*.html

@@ -1,5 +1,5 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, PutCommand, QueryCommand, UpdateCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, PutCommand, QueryCommand, UpdateCommand, GetCommand, ScanCommand, BatchWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { SNSClient, PublishCommand } from '@aws-sdk/client-sns';
 import { triage } from './triage.mjs';
 
@@ -83,6 +83,22 @@ export async function sweep(hours, { onlyWaiting = false } = {}) {
     }
   }
   return flagged;
+}
+
+// Deletes every item in the table (demo reset). Returns how many were removed.
+export async function resetAll() {
+  let deleted = 0; let key;
+  do {
+    const page = await db.send(new ScanCommand({ TableName: TABLE, ProjectionExpression: 'pk, sk', ExclusiveStartKey: key }));
+    const items = page.Items || [];
+    for (let i = 0; i < items.length; i += 25) {
+      const chunk = items.slice(i, i + 25);
+      await db.send(new BatchWriteCommand({ RequestItems: { [TABLE]: chunk.map((it) => ({ DeleteRequest: { Key: { pk: it.pk, sk: it.sk } } })) } }));
+      deleted += chunk.length;
+    }
+    key = page.LastEvaluatedKey;
+  } while (key);
+  return deleted;
 }
 
 async function alert(elder, kind, message) {

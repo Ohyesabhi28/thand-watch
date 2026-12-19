@@ -76,6 +76,9 @@ Resources:
         Api:
           Type: HttpApi
           Properties: { ApiId: !Ref ThandApi, Path: '/api/{proxy+}', Method: ANY }
+        Assets:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ThandApi, Path: '/assets/{file}', Method: GET }
 
   SweepFunction:
     Type: AWS::Serverless::Function

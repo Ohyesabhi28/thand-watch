@@ -3,140 +3,541 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Thand Watch</title>
+<title>Thand Watch | Daily cold-wave check-ins</title>
+<meta name="description" content="Daily Hindi voice check-ins for elderly people who live alone, with instant family alerts during cold waves.">
+<link rel="icon" href="/assets/fw-snow.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fraunces:opsz,wght,SOFT,WONK@9..144,400,0,1&family=Noto+Sans+Devanagari:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0f1b2d; --card:#17263d; --ink:#eef3fa; --mute:#8fa3bf; --ok:#3ecf8e; --warn:#f5b942; --bad:#ff5d5d; --wait:#6c8cff; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
-  header { padding:20px 24px; border-bottom:1px solid #243750; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
-  h1 { margin:0; font-size:24px; } header span { color:var(--mute); }
-  main { display:grid; grid-template-columns: minmax(300px, 420px) 1fr; gap:20px; padding:20px 24px; }
-  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
-  section { background:var(--card); border-radius:14px; padding:18px; }
-  h2 { margin:0 0 12px; font-size:15px; text-transform:uppercase; letter-spacing:.08em; color:var(--mute); }
-  select, input, button, textarea { font:inherit; border-radius:10px; border:1px solid #2c4263; background:#0f1b2d; color:var(--ink); padding:10px 12px; }
-  textarea { width:100%; min-height:84px; resize:vertical; font-size:18px; }
-  button { cursor:pointer; background:#25406b; border-color:#34568a; } button:hover { background:#2d4d82; }
-  button.primary { background:#2f7bf6; border-color:#2f7bf6; font-weight:600; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
-  .chip { font-size:13px; padding:6px 10px; background:#1d3254; }
-  #prompt { font-size:20px; margin:0 0 12px; line-height:1.4; }
-  .mic { width:100%; font-size:20px; padding:16px; }
-  .mic.live { background:var(--bad); border-color:var(--bad); }
-  #reply { margin-top:12px; padding:12px; border-radius:10px; background:#0f1b2d; display:none; }
-  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:14px; }
-  .elder { background:#0f1b2d; border-radius:12px; padding:14px; border-left:6px solid var(--wait); }
-  .elder.ok { border-color:var(--ok); } .elder.needs_help { border-color:var(--warn); }
-  .elder.emergency, .elder.no_response { border-color:var(--bad); }
-  .name { font-size:18px; font-weight:600; display:flex; justify-content:space-between; gap:8px; }
-  .badge { font-size:12px; padding:3px 8px; border-radius:999px; background:#243750; white-space:nowrap; }
-  .ok .badge { background:var(--ok); color:#06241a; } .needs_help .badge { background:var(--warn); color:#2b1d00; }
-  .emergency .badge, .no_response .badge { background:var(--bad); color:#2b0000; } .waiting .badge { background:var(--wait); color:#05123a; }
-  .said { color:var(--mute); margin:8px 0 4px; font-size:14px; } .why { font-size:13px; }
-  .alerts { margin-top:8px; font-size:12px; color:var(--mute); border-top:1px dashed #2c4263; padding-top:6px; }
-  .empty { color:var(--mute); }
+  :root {
+    --canvas:#f9f5ed; --card:#fffcf7; --border:#d9d0c7; --band:#efe8de; --inset:#f4eee5;
+    --ink:#262127; --muted:#635a61; --plum:#452b42; --plum-hover:#5a3a56; --plum-ring:#644460; --plum-text:#decadc; --plum-rule:#765c72;
+    --ok-bg:#e3efe7; --ok:#24624f; --help-bg:#f8e7d6; --help:#873c28; --bad-bg:#f5e2e4; --bad:#8a303d; --wait-bg:#ece6f0;
+    --send-bg:#eee5ef; --send-border:#cdbacb;
+    --font:'Inter',system-ui,'Segoe UI',sans-serif; --hindi:'Noto Sans Devanagari','Inter',sans-serif;
+    --serif:'Fraunces',Georgia,'Times New Roman',serif;
+  }
+  * { box-sizing:border-box; }
+  html { background:var(--canvas); }
+  body { margin:0; min-height:100vh; display:flex; flex-direction:column; background:var(--canvas); color:var(--ink); font-family:var(--font); }
+  [hidden] { display:none !important; }
+  :focus-visible { outline:2px solid var(--plum); outline-offset:2px; }
+  img { display:block; flex:none; }
+  button, select, input, textarea { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  h1, h2, h3, .serif { font-family:var(--serif); font-weight:400; font-variation-settings:"SOFT" 0, "WONK" 1; margin:0; }
+  [lang="hi"], .hi { font-family:var(--hindi); }
+  .eyebrow { margin:0; font-size:11px; line-height:15px; font-weight:600; letter-spacing:1.25px; color:var(--plum); text-transform:uppercase; }
+
+  /* header */
+  .app-header { border-bottom:1px solid var(--border); }
+  .app-header .inner { max-width:1280px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 72px; }
+  .brand { display:flex; align-items:center; gap:10px; }
+  .brand-mark { background:var(--plum); border-radius:8px; padding:8px; display:flex; }
+  .brand-name { display:flex; flex-direction:column; }
+  .brand-name b { font:400 22px/25px var(--serif); font-variation-settings:"SOFT" 0, "WONK" 1; }
+  .brand-name span { font:400 12px/16px var(--hindi); color:var(--muted); }
+  .view-switch { display:flex; gap:28px; }
+  .view-btn { min-height:43px; padding:11px 0 5px; border:0; border-bottom:1px solid transparent; background:none; color:var(--muted); font-size:14px; line-height:19px; font-weight:500; white-space:nowrap; }
+  .view-btn[aria-pressed="true"] { color:var(--plum); font-weight:600; border-bottom-color:var(--plum); }
+  .view-btn:hover { color:var(--plum); }
+
+  main { flex:1; }
+  .wrap { max-width:1280px; margin:0 auto; padding:0 72px; }
+
+  /* buttons and inputs */
+  .btn { min-height:40px; padding:10px 14px; border-radius:7px; border:1px solid var(--border); background:transparent; color:var(--plum); font-size:13px; line-height:18px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; gap:7px; white-space:nowrap; }
+  .btn:hover { border-color:var(--plum); }
+  .btn-primary { background:var(--plum); border-color:var(--plum); color:var(--canvas); }
+  .btn-primary:hover { background:var(--plum-hover); border-color:var(--plum-hover); }
+  .btn-danger { color:var(--bad); }
+  .btn-icon { min-width:40px; padding:10px; }
+  .field { background:var(--card); border:1px solid var(--border); border-radius:7px; min-height:40px; padding:10px 12px; width:100%; font-size:13px; line-height:18px; }
+  .field::placeholder { color:var(--muted); }
+
+  /* ---------- elder check-in view ---------- */
+  .intro { padding:48px 120px 32px; display:flex; flex-direction:column; gap:6px; }
+  .intro .eyebrow { font-size:12px; line-height:16px; letter-spacing:1.3px; }
+  .intro h1 { font-size:66px; line-height:72px; }
+  .intro p.sub { margin:0; font-size:18px; line-height:24px; color:var(--muted); }
+  .checkin-grid { padding:0 120px 48px; display:flex; gap:24px; align-items:flex-start; }
+  .question { background:var(--plum); border-radius:12px; padding:34px; width:486px; flex:none; display:flex; flex-direction:column; gap:22px; color:var(--canvas); }
+  .question .eyebrow { color:var(--plum-text); font-size:12px; line-height:16px; letter-spacing:1.3px; }
+  .question p.q { margin:0; font:700 39px/57px var(--hindi); }
+  .listen { align-self:flex-start; min-height:46px; padding:12px 13px; border-radius:7px; border:1px solid #a581a0; background:transparent; color:var(--canvas); font-size:14px; line-height:19px; font-weight:600; display:inline-flex; align-items:center; gap:9px; }
+  .listen:hover { background:var(--plum-hover); }
+  .motif { width:100%; max-width:418px; height:auto; aspect-ratio:418/90; }
+  .response { flex:1; min-width:0; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:25px 27px; display:flex; flex-direction:column; gap:16px; }
+  .lbl { font-size:14px; line-height:19px; font-weight:600; color:var(--ink); }
+  .select-wrap { display:flex; flex-direction:column; gap:6px; }
+  .select-box { position:relative; }
+  .select-box select { appearance:none; min-height:48px; padding:12px 40px 12px 14px; font-size:16px; line-height:22px; font-weight:500; cursor:pointer; }
+  .select-box .r { position:absolute; right:14px; top:50%; transform:translateY(-50%); pointer-events:none; }
+  .mic { width:100%; min-height:77px; padding:13px 15px; border-radius:7px; border:1px solid var(--plum); background:var(--plum); color:var(--canvas); display:flex; align-items:center; gap:14px; text-align:left; }
+  .mic:hover { background:var(--plum-hover); }
+  .mic .ring { display:flex; padding:9px; border-radius:24px; background:var(--plum-ring); border:1px solid transparent; }
+  .mic .lab { display:flex; flex-direction:column; gap:1px; }
+  .mic .lab .h { font:700 25px/31px var(--hindi); } .mic .lab .e { font-size:14px; line-height:19px; font-weight:500; color:var(--plum-text); }
+  .mic.listening { background:var(--bad-bg); border-color:var(--bad); color:var(--ink); }
+  .mic.listening .lab .e { color:var(--bad); }
+  .mic.listening .ring { background:#fff; border-color:var(--bad); animation:pulse 1.4s ease-in-out infinite; }
+  .mic.error { background:var(--card); border-color:var(--bad); color:var(--ink); }
+  .mic.error .lab .m { font-size:14px; line-height:20px; font-weight:600; color:var(--bad); }
+  @keyframes pulse { 0%,100% { box-shadow:0 0 0 0 rgba(138,48,61,.4); } 50% { box-shadow:0 0 0 9px rgba(138,48,61,0); } }
+  .type-block { display:flex; flex-direction:column; gap:8px; }
+  textarea.field { min-height:67px; resize:vertical; font-size:15px; line-height:20px; padding:11px 14px; }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; }
+  .chip { min-height:43px; padding:10px; border-radius:6px; border:1px solid var(--border); background:transparent; display:flex; align-items:center; gap:5px; font:500 15px/21px var(--hindi); }
+  .chip:hover { border-color:var(--plum); }
+  .send { min-height:48px; width:100%; padding:13px 16px; border-radius:7px; background:var(--send-bg); border:1px solid var(--send-border); color:var(--plum); font-size:15px; line-height:20px; font-weight:600; }
+  .send:hover:not(:disabled) { background:var(--plum); border-color:var(--plum); color:var(--canvas); }
+  .send:disabled { opacity:.6; cursor:default; }
+
+  .sent-wrap { padding:0 120px 48px; }
+  .sent-card { max-width:640px; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:24px; display:flex; flex-direction:column; gap:16px; }
+  .reply { background:var(--ok-bg); border:1px solid var(--ok); border-radius:7px; padding:16px; display:flex; align-items:center; gap:12px; }
+  .reply.needs_help { background:var(--help-bg); border-color:var(--help); }
+  .reply.emergency { background:var(--bad-bg); border-color:var(--bad); box-shadow:0 0 9px rgba(138,48,61,.18); }
+  .reply .tag { font-size:13px; line-height:18px; font-weight:600; color:var(--ok); }
+  .reply.needs_help .tag { color:var(--help); } .reply.emergency .tag { color:var(--bad); }
+  .reply .msg { font:700 23px/32px var(--hindi); }
+  .sent-card p { margin:0; font-size:16px; line-height:22px; }
+  .sent-card .done { color:var(--muted); font-size:14px; line-height:19px; }
+  .divider { height:1px; background:var(--border); }
+
+  /* ---------- family dashboard ---------- */
+  .dash-head { padding:36px 0 26px; display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  .dash-head .titles { display:flex; flex-direction:column; gap:5px; flex:1; min-width:260px; }
+  .dash-head h1 { font-size:62px; line-height:69px; }
+  .dash-head p.sub { margin:0; font-size:17px; line-height:23px; color:var(--muted); }
+  .schedule { display:flex; align-items:center; gap:8px; font-size:13px; line-height:18px; font-weight:600; color:var(--plum); white-space:nowrap; }
+  .summary { background:var(--plum); border-radius:10px; padding:17px 22px; display:flex; align-items:center; justify-content:space-between; gap:24px; color:var(--canvas); }
+  .summary .today { display:flex; flex-direction:column; gap:4px; flex:1; min-width:0; }
+  .summary .today .eyebrow { color:var(--plum-text); }
+  .summary .today p { margin:0; font-size:14px; line-height:19px; font-weight:500; }
+  .counts { display:flex; gap:24px; }
+  .count { display:flex; flex-direction:column; gap:1px; }
+  .count b { font:400 24px/26px var(--serif); font-variation-settings:"SOFT" 0, "WONK" 1; }
+  .count span { font-size:12px; line-height:16px; font-weight:500; white-space:nowrap; }
+  .count.help b { color:#ffcb9c; } .count.none b { color:#ffc1ca; } .count.ok b { color:#c3e9d1; }
+
+  .list-head { padding-top:38px; display:flex; align-items:flex-end; justify-content:space-between; gap:12px; }
+  .list-head h2 { font-size:35px; line-height:47px; }
+  .list-head p { margin:3px 0 0; font-size:14px; line-height:19px; color:var(--muted); }
+  .updated { font-size:12px; line-height:16px; font-weight:500; color:var(--muted); }
+
+  .roster { margin-top:16px; background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .roster-head, .row { display:grid; grid-template-columns:minmax(150px,218px) minmax(190px,315px) minmax(130px,225px) 1fr; gap:16px; padding:0 22px; }
+  .roster-head { background:var(--band); padding-top:11px; padding-bottom:11px; font-size:11px; line-height:15px; font-weight:600; letter-spacing:1.25px; color:var(--muted); }
+  .row { padding-top:19px; padding-bottom:19px; border-top:1px solid var(--border); align-items:start; }
+  .roster-head + #grid .row:first-child { border-top:0; }
+  .row.emergency { animation:glow 1.8s ease-in-out infinite; }
+  @keyframes glow { 0%,100% { box-shadow:inset 3px 0 0 var(--bad); } 50% { box-shadow:inset 3px 0 0 var(--bad), inset 0 0 18px rgba(138,48,61,.14); } }
+  .c-name { display:flex; flex-direction:column; align-items:flex-start; gap:5px; min-width:0; }
+  .c-name h3 { font-size:24px; line-height:29px; overflow-wrap:anywhere; }
+  .badge { display:flex; align-items:center; gap:5px; padding:4px 8px; border-radius:4px; font-size:12px; line-height:16px; font-weight:600; background:var(--ok-bg); color:var(--ok); white-space:nowrap; }
+  .needs_help .badge { background:var(--help-bg); color:var(--help); }
+  .no_response .badge, .emergency .badge { background:var(--bad-bg); color:var(--bad); }
+  .waiting .badge { background:var(--wait-bg); color:var(--plum); }
+  .c-resp { display:flex; flex-direction:column; gap:3px; min-width:0; }
+  .c-resp .said { margin:0; font:400 18px/27px var(--hindi); overflow-wrap:anywhere; }
+  .c-resp .said.muted { color:var(--muted); }
+  .c-resp .time { margin:0; font-size:12px; line-height:16px; color:var(--muted); }
+  .c-why p, .c-alerts p { margin:0; overflow-wrap:anywhere; }
+  .c-why p { font-size:14px; line-height:19px; font-weight:500; }
+  .needs_help .c-why p, .emergency .c-why p { color:var(--help); }
+  .c-alerts p { font-size:13px; line-height:18px; font-weight:500; color:var(--muted); }
+  .no_response .c-alerts p, .emergency .c-alerts p { color:var(--bad); }
+  .c-why p.m-lbl, .c-alerts p.m-lbl, .needs_help .c-why p.m-lbl, .emergency .c-why p.m-lbl, .no_response .c-alerts p.m-lbl, .emergency .c-alerts p.m-lbl { display:none; margin:0 0 3px; font-size:12px; line-height:16px; font-weight:600; color:var(--muted); }
+
+  .empty { margin-top:16px; background:var(--card); border:1px solid var(--border); border-radius:10px; padding:40px; display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; }
+  .empty .art { background:var(--band); border:1px solid var(--border); border-radius:10px; padding:12px; }
+  .empty h2 { font-size:31px; line-height:41px; }
+  .empty p { margin:0; font-size:14px; line-height:19px; color:var(--muted); }
+
+  .toolbar { padding:40px 0 24px; display:flex; flex-direction:column; gap:10px; }
+  .toolbar h2 { font-size:28px; line-height:38px; }
+  .controls { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  .group { display:flex; flex-direction:column; gap:4px; }
+  .group .gl { font-size:12px; line-height:16px; font-weight:600; color:var(--muted); }
+  .add-row, .actions { display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
+  .add-row .field { width:220px; }
+  .tip-wrap { position:relative; display:flex; align-items:center; gap:7px; }
+  .tip { position:absolute; bottom:calc(100% + 8px); right:0; width:260px; padding:10px 12px; background:var(--card); border:1px solid var(--border); border-radius:7px; font-size:12px; line-height:17px; z-index:5; box-shadow:0 8px 24px rgba(38,33,39,.14); }
+
+  footer { border-top:1px solid var(--border); }
+  footer .inner { max-width:1280px; margin:0 auto; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:20px 72px; color:var(--muted); }
+  footer b { font-size:11px; line-height:15px; font-weight:600; letter-spacing:1.25px; } footer span { font-size:13px; line-height:18px; }
+
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--plum); color:var(--canvas); border-radius:7px; padding:12px 16px; font-size:14px; max-width:calc(100% - 32px); z-index:10; }
+
+  @media (max-width: 1100px) {
+    .intro, .checkin-grid, .sent-wrap { padding-left:40px; padding-right:40px; }
+    .checkin-grid { flex-direction:column; align-items:stretch; }
+    .question { width:100%; }
+  }
+  /* roster collapses to stacked cards */
+  @media (max-width: 880px) {
+    .roster { background:none; border:0; border-radius:0; overflow:visible; margin-top:13px; }
+    .roster-head { display:none; }
+    #grid { display:flex; flex-direction:column; gap:10px; }
+    .row { display:flex; flex-direction:column; align-items:stretch; gap:12px; padding:16px; background:var(--card); border:1px solid var(--border); border-radius:9px; }
+    .roster-head + #grid .row:first-child { border-top:1px solid var(--border); }
+    .c-name { flex-direction:row; align-items:center; justify-content:space-between; width:100%; gap:10px; }
+    .c-name h3 { font-size:22px; }
+    .c-resp { background:var(--inset); border-radius:5px; padding:9px 11px; }
+    .c-resp .said { font-size:17px; line-height:26px; }
+    .c-why p.m-lbl, .c-alerts p.m-lbl, .needs_help .c-why p.m-lbl, .emergency .c-why p.m-lbl, .no_response .c-alerts p.m-lbl, .emergency .c-alerts p.m-lbl { display:block; }
+    .c-alerts { border-top:1px solid var(--border); padding-top:9px; }
+    .row.emergency { animation:none; border-color:var(--bad); }
+  }
+  @media (max-width: 720px) {
+    .app-header .inner { flex-direction:column; align-items:stretch; gap:3px; padding:10px 20px 0; }
+    .view-switch { gap:18px; }
+    .view-btn { flex:1; text-align:center; padding:11px 0 8px; }
+    .wrap { padding:0 20px; }
+    .intro { padding:28px 20px 20px; } .intro h1 { font-size:44px; line-height:50px; } .intro p.sub { font-size:16px; line-height:22px; }
+    .checkin-grid, .sent-wrap { padding:0 20px 32px; }
+    .question { padding:24px; gap:18px; } .question p.q { font-size:29px; line-height:43px; }
+    .response { padding:20px; }
+    .dash-head { padding:28px 0 19px; flex-direction:column; align-items:flex-start; gap:17px; }
+    .dash-head h1 { font-size:37px; line-height:42px; } .dash-head p.sub { font-size:15px; line-height:20px; }
+    .summary { flex-direction:column; align-items:stretch; gap:12px; padding:15px; }
+    .summary .today p { font-size:13px; line-height:18px; }
+    .summary .rule { height:1px; background:var(--plum-rule); display:block; }
+    .counts { gap:5px; } .count { flex:1; } .count span { font-size:11px; line-height:15px; }
+    .list-head { padding-top:30px; flex-direction:column; align-items:flex-start; gap:5px; } .list-head h2 { font-size:27px; line-height:36px; }
+    .toolbar { padding-top:24px; } .toolbar h2 { font-size:25px; line-height:34px; }
+    .controls { flex-direction:column; align-items:stretch; gap:14px; }
+    .add-row { flex-wrap:nowrap; } .add-row .field { flex:1; width:auto; min-width:0; }
+    .empty { padding:24px 16px; } .empty h2 { font-size:26px; line-height:35px; }
+    footer .inner { flex-direction:column; align-items:flex-start; gap:5px; padding:18px 20px; }
+  }
+  .summary .rule { display:none; }
+  @media (max-width: 720px) { .summary .rule { display:block; } }
+  @media (prefers-reduced-motion: reduce) { .row.emergency, .mic.listening .ring { animation:none; } }
 </style>
 </head>
 <body>
-<header><h1>Thand Watch</h1><span>Daily cold-wave check-ins for elders who live alone</span></header>
-<main>
-  <section id="elderView">
-    <h2>Elder view</h2>
-    <select id="who" aria-label="Who is checking in"></select>
-    <p id="prompt" lang="hi">नमस्ते! आज आप कैसे हैं? क्या आपको ठंड लग रही है?</p>
-    <button class="mic" id="mic">🎤 बोलिए / Tap and speak</button>
-    <p style="color:var(--mute);font-size:13px">Or type your answer (Hindi, Hinglish or English):</p>
-    <textarea id="text" lang="hi" placeholder="जैसे: आज बहुत ठंड है, चक्कर आ रहा है"></textarea>
-    <div class="row">
-      <button class="chip" data-t="मैं ठीक हूँ, कंबल है और चाय पी ली">😊 ठीक हूँ</button>
-      <button class="chip" data-t="आज बहुत ठंड है, चक्कर आ रहा है">🥶 ठंड + चक्कर</button>
-      <button class="chip" data-t="main gir gaya aur saans nahi aa rahi">🚨 गिर गया</button>
+<header class="app-header">
+  <div class="inner">
+    <div class="brand">
+      <div class="brand-mark"><img src="/assets/fw-snow.svg" alt="" width="20" height="20"></div>
+      <div class="brand-name"><b>Thand Watch</b><span lang="hi">ठंड वॉच</span></div>
     </div>
-    <button class="primary" id="send" style="width:100%">Send check-in</button>
-    <div id="reply" role="status"></div>
-  </section>
+    <nav class="view-switch" aria-label="Views">
+      <button class="view-btn" id="navCheckin" type="button">Daily check-in</button>
+      <button class="view-btn" id="navDash" type="button">Family dashboard</button>
+    </nav>
+  </div>
+</header>
 
-  <section>
-    <h2>Family dashboard</h2>
-    <div class="row">
-      <input id="newName" placeholder="Add an elder (e.g. Dadi)" maxlength="60">
-      <button id="add">Add</button>
-      <button id="sweep" title="Runs the same sweep the 9 AM schedule runs">Run daily sweep now</button>
+<main>
+  <!-- Elder check-in -->
+  <div id="viewCheckin">
+    <div id="formBlock">
+      <div class="intro">
+        <p class="eyebrow">Today’s check-in &nbsp;/&nbsp; Morning</p>
+        <h1>Good morning</h1>
+        <p class="sub">A quick word helps your family know how you’re doing.</p>
+      </div>
+      <div class="checkin-grid">
+        <section class="question" aria-labelledby="qLabel">
+          <p class="eyebrow" id="qLabel">Question of the day</p>
+          <p class="q" id="question" lang="hi">नमस्ते! आज आप कैसे हैं? क्या आपको ठंड लग रही है?</p>
+          <button class="listen" id="replay" type="button"><img src="/assets/fw-volume.svg" alt="" width="20" height="20">Listen to the question</button>
+          <img class="motif" src="/assets/fw-sunrise.svg" alt="" width="418" height="90">
+        </section>
+        <section class="response" aria-label="Your check-in response">
+          <div class="select-wrap">
+            <label class="lbl" for="who">Elder name</label>
+            <div class="select-box">
+              <select class="field" id="who"></select>
+              <img class="r" src="/assets/fw-chevron.svg" alt="" width="19" height="19">
+            </div>
+          </div>
+          <button class="mic" id="mic" type="button">
+            <span class="ring"><img id="micIcon" src="/assets/fw-mic.svg" alt="" width="24" height="24"></span>
+            <span class="lab" id="micLab"><span class="h" lang="hi">बोलिए</span><span class="e">Tap and speak</span></span>
+            <img id="wave" src="/assets/waveform.svg" alt="" width="25" height="25" hidden>
+          </button>
+          <div class="type-block">
+            <label class="lbl" for="text">Or type an answer</label>
+            <textarea class="field" id="text" lang="hi" placeholder="Type your answer here" maxlength="500"></textarea>
+            <div class="chips" role="group" aria-label="Quick answers">
+              <button class="chip" type="button" data-t="मैं ठीक हूँ, कंबल है और चाय पी ली"><img src="/assets/fw-check-chip.svg" alt="" width="17" height="17">ठीक हूँ</button>
+              <button class="chip" type="button" data-t="आज बहुत ठंड है, चक्कर आ रहा है"><img src="/assets/fw-snow-chip.svg" alt="" width="17" height="17">ठंड + चक्कर</button>
+              <button class="chip" type="button" data-t="main gir gaya aur saans nahi aa rahi"><img src="/assets/fw-alert-chip.svg" alt="" width="17" height="17">गिर गया</button>
+            </div>
+          </div>
+          <button class="send" id="send" type="button">Send check-in</button>
+        </section>
+      </div>
     </div>
-    <div class="grid" id="grid"></div>
-    <p class="empty" id="empty" style="display:none">No elders yet. Add one to start.</p>
-  </section>
+
+    <div id="sentBlock" hidden>
+      <div class="intro">
+        <p class="eyebrow">Today’s check-in &nbsp;/&nbsp; Morning</p>
+        <h1>Check-in sent</h1>
+      </div>
+      <div class="sent-wrap">
+        <div class="sent-card" role="status">
+          <div class="reply" id="reply"><img id="replyIcon" src="/assets/check-reply.svg" alt="" width="28" height="28"><div><div class="tag" id="replyTag">OK</div><div class="msg" id="replyMsg" lang="hi"></div></div></div>
+          <p id="sentLine"></p>
+          <p class="done" id="doneLine">You’re done for today.</p>
+          <div class="divider" id="sentRule"></div>
+          <button class="btn" id="toDash" type="button">View family dashboard</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Family dashboard -->
+  <div class="wrap" id="viewDash" hidden>
+    <div class="dash-head">
+      <div class="titles">
+        <p class="eyebrow">Daily cold-wave check-ins</p>
+        <h1>Family dashboard</h1>
+        <p class="sub">Keep an eye on the people you love.</p>
+      </div>
+      <div class="schedule"><img src="/assets/fw-clock.svg" alt="" width="17" height="17">Daily sweep at 9:00 AM IST</div>
+    </div>
+
+    <div class="summary" id="summaryWrap">
+      <div class="today"><p class="eyebrow">Today</p><p>Winter check-ins run at 9:00 AM IST. Silence raises an alert.</p></div>
+      <div class="rule"></div>
+      <div class="counts" id="summary" aria-label="Summary"></div>
+    </div>
+
+    <div id="listWrap">
+      <div class="list-head">
+        <div><h2>Today’s check-ins</h2><p>Latest response for each elder</p></div>
+        <div class="updated" id="updated">Updated just now</div>
+      </div>
+      <div class="roster">
+        <div class="roster-head"><span>FAMILY MEMBER</span><span>LATEST RESPONSE</span><span>WHY FLAGGED</span><span>ALERTS SENT</span></div>
+        <div id="grid"></div>
+      </div>
+    </div>
+
+    <div class="empty" id="empty" hidden>
+      <div class="art"><img src="/assets/blanket-mug.svg" alt="A folded blanket and a steaming mug" width="124" height="78"></div>
+      <h2>No elders added yet</h2>
+      <p>Add a loved one to start their daily check-ins.</p>
+      <button class="btn btn-primary" id="addFirst" type="button">Add your first elder</button>
+    </div>
+
+    <section class="toolbar" aria-labelledby="manage">
+      <h2 id="manage">Manage elders</h2>
+      <div class="controls">
+        <div class="group">
+          <label class="gl" for="newName">Add elder</label>
+          <div class="add-row">
+            <input class="field" id="newName" placeholder="Enter elder name" maxlength="60" autocomplete="off">
+            <button class="btn btn-primary" id="add" type="button"><img src="/assets/fw-plus.svg" alt="" width="16" height="16">Add elder</button>
+          </div>
+        </div>
+        <div class="group">
+          <span class="gl">Demo controls</span>
+          <div class="actions">
+            <button class="btn" id="demo" type="button">Load demo family</button>
+            <div class="tip-wrap">
+              <button class="btn" id="sweep" type="button">Run daily sweep now</button>
+              <button class="btn btn-icon" id="info" type="button" aria-label="About the daily sweep" aria-describedby="tip" aria-expanded="false"><img src="/assets/fw-info.svg" alt="" width="18" height="18"></button>
+              <div class="tip" id="tip" role="tooltip" hidden>Runs the same sweep as the 9:00 AM schedule: anyone who has not answered is marked “No response” and the family is alerted.</div>
+            </div>
+            <button class="btn btn-danger" id="reset" type="button">Reset demo</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
 </main>
+
+<footer><div class="inner"><b>THAND WATCH</b><span>A little check-in goes a long way.</span></div></footer>
+<div class="toast" id="toast" role="status" hidden></div>
+
 <script>
 const $ = (id) => document.getElementById(id);
-const LABEL = { ok:'OK', needs_help:'Needs help', emergency:'EMERGENCY', no_response:'No response', waiting:'Waiting for check-in' };
+const LABEL = { ok:'OK', needs_help:'Needs help', emergency:'Emergency', no_response:'No response', waiting:'Waiting' };
+const BADGE_ICON = { ok:'fw-check', needs_help:'fw-alert', emergency:'fw-alert', no_response:'fw-clock-badge', waiting:'fw-clock' };
+const REPLY = {
+  ok:         { tag:'OK',         msg:'शुक्रिया! ख्याल रखिए',      icon:'check-reply',    line:'Your check-in is complete for today.' },
+  needs_help: { tag:'Needs help', msg:'हमने परिवार को बता दिया',  icon:'triangle-reply', line:'Your family has been notified about today’s check-in.' },
+  emergency:  { tag:'Emergency',  msg:'मदद आ रही है',              icon:'siren-reply',    line:'An urgent alert was sent to your family.' },
+};
 let elders = [];
+let view = 'checkin';
+let busy = false;
 
+/* ---------- helpers ---------- */
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function icon(name, w) { const i = document.createElement('img'); i.src = `/assets/${name}.svg`; i.alt = ''; i.width = w; i.height = w; return i; }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
+function ago(iso) {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return 'Just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} hr ago`;
+  return new Date(iso).toLocaleDateString(undefined, { day:'numeric', month:'short' });
+}
+function clock(iso) { return new Date(iso).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }); }
 async function api(path, body) {
-  const res = await fetch(path, body ? { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body) } : undefined);
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
-  return res.json();
+  const res = await fetch(path, body ? { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(body) } : undefined);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
 }
 
-function render() {
+/* ---------- views ---------- */
+function setView(v) {
+  view = v;
+  $('viewCheckin').hidden = v !== 'checkin';
+  $('viewDash').hidden = v !== 'dash';
+  $('navCheckin').setAttribute('aria-pressed', String(v === 'checkin'));
+  $('navDash').setAttribute('aria-pressed', String(v === 'dash'));
+  window.scrollTo(0, 0);
+}
+$('navCheckin').onclick = () => { showForm(); setView('checkin'); };
+$('navDash').onclick = () => setView('dash');
+$('toDash').onclick = () => setView('dash');
+
+/* ---------- dashboard ---------- */
+function count(cls, n, label) { const c = el('div', `count ${cls}`); c.append(el('b', null, String(n)), el('span', null, label)); return c; }
+
+function renderDash() {
+  const has = elders.length > 0;
+  $('empty').hidden = has; $('listWrap').hidden = !has; $('summaryWrap').hidden = !has;
+  if (!has) return;
+  const n = (s) => elders.filter((e) => s.includes(e.status)).length;
+  $('summary').replaceChildren(
+    count('', elders.length, elders.length === 1 ? 'Elder' : 'Elders'),
+    count('help', n(['needs_help', 'emergency']), 'Needs help'),
+    count('none', n(['no_response']), 'No response'),
+    count('ok', n(['ok']), 'OK'),
+  );
+  $('grid').replaceChildren(...elders.map(row));
+  $('updated').textContent = 'Updated just now';
+}
+
+function row(e) {
+  const r = el('article', `row ${e.status}`);
+
+  const name = el('div', 'c-name');
+  const badge = el('div', 'badge'); badge.append(icon(BADGE_ICON[e.status] || 'fw-clock', 14), el('span', null, LABEL[e.status] || e.status));
+  name.append(el('h3', null, e.name), badge);
+
+  const resp = el('div', 'c-resp');
+  const said = el('p', 'said'); said.lang = 'hi';
+  if (e.status === 'no_response') { said.classList.add('muted'); said.textContent = 'कोई जवाब नहीं मिला'; }
+  else if (e.status === 'waiting') { said.classList.add('muted'); said.textContent = 'आज का जवाब अभी बाकी है'; }
+  else said.textContent = `“${e.lastText}”`;
+  const away = e.status === 'waiting' || e.status === 'no_response';
+  resp.append(said, el('p', 'time', away ? 'Not checked in today' : ago(e.lastCheckinAt)));
+
+  const reasons = e.status === 'ok' ? ['Not flagged']
+    : e.status === 'no_response' ? ['Missed check-in']
+    : (e.reasons && e.reasons.length ? e.reasons : ['Awaiting check-in']);
+  const why = el('div', 'c-why');
+  why.append(el('p', 'm-lbl', 'Why flagged'), el('p', null, reasons.map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(' · ')));
+
+  const al = el('div', 'c-alerts');
+  al.append(el('p', 'm-lbl', 'Alerts sent'));
+  if (e.alerts && e.alerts.length) e.alerts.forEach((a) => al.append(el('p', null, `Family alert · ${clock(a.at)} · ${a.kind.replace('_', ' ')}`)));
+  else al.append(el('p', null, 'No alerts needed'));
+
+  r.append(name, resp, why, al);
+  return r;
+}
+
+function renderSelect() {
   const sel = $('who'); const keep = sel.value;
+  if (!elders.length) { sel.replaceChildren(new Option('No elders yet — add one on the dashboard', '')); sel.disabled = true; return; }
+  sel.disabled = false;
   sel.replaceChildren(...elders.map((e) => new Option(e.name, e.id)));
   if (elders.some((e) => e.id === keep)) sel.value = keep;
-  $('empty').style.display = elders.length ? 'none' : 'block';
-  $('grid').replaceChildren(...elders.map((e) => {
-    const d = document.createElement('div'); d.className = `elder ${e.status}`;
-    const name = document.createElement('div'); name.className = 'name';
-    const n = document.createElement('span'); n.textContent = e.name;
-    const b = document.createElement('span'); b.className = 'badge'; b.textContent = LABEL[e.status] || e.status;
-    name.append(n, b); d.append(name);
-    if (e.lastText) { const s = document.createElement('div'); s.className = 'said'; s.lang = 'hi'; s.textContent = `"${e.lastText}"`; d.append(s); }
-    if (e.reasons && e.reasons.length) { const w = document.createElement('div'); w.className = 'why'; w.textContent = `Why: ${e.reasons.join(', ')}`; d.append(w); }
-    if (e.alerts && e.alerts.length) {
-      const a = document.createElement('div'); a.className = 'alerts';
-      a.textContent = 'Alerts sent: ' + e.alerts.map((x) => `${new Date(x.at).toLocaleTimeString()} ${x.kind.replace('_',' ')}`).join(' | ');
-      d.append(a);
-    }
-    return d;
-  }));
 }
 
-async function refresh() { try { elders = await api('/api/elders'); render(); } catch (e) { console.error(e); } }
+async function refresh() { try { elders = await api('/api/elders'); renderDash(); renderSelect(); } catch (e) { console.error(e); } }
 
+/* ---------- dashboard actions ---------- */
+async function addElder(name) { await api('/api/elders', { name }); await refresh(); }
+$('add').onclick = async () => { const v = $('newName').value.trim(); if (!v) { $('newName').focus(); return; } $('newName').value = ''; try { await addElder(v); toast(`${v} added.`); } catch (e) { toast(e.message); } };
+$('newName').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') $('add').click(); });
+$('addFirst').onclick = () => $('newName').focus();
+$('demo').onclick = async () => {
+  try { for (const n of ['Kamla Devi', 'Savitri Sharma', 'Om Prakash']) if (!elders.some((e) => e.name === n)) await api('/api/elders', { name: n }); await refresh(); toast('Demo family loaded.'); } catch (e) { toast(e.message); }
+};
+$('sweep').onclick = async () => {
+  try { const r = await api('/api/sweep', {}); await refresh(); toast(r.flagged.length ? `No response from ${r.flagged.join(', ')}. Family alerted.` : 'Everyone who was due has already checked in.'); } catch (e) { toast(e.message); }
+};
+$('reset').onclick = async () => {
+  if (!confirm('Delete all demo elders and their history?')) return;
+  try { await api('/api/reset', {}); showForm(); await refresh(); toast('Demo reset.'); } catch (e) { toast(e.message); }
+};
+const tip = $('tip'), info = $('info');
+function showTip(on) { tip.hidden = !on; info.setAttribute('aria-expanded', String(on)); }
+info.onclick = () => showTip(tip.hidden); info.onmouseenter = () => showTip(true); info.onmouseleave = () => showTip(false);
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') showTip(false); });
+
+/* ---------- elder check-in ---------- */
 function speak(t) {
   if (!('speechSynthesis' in window)) return;
   const u = new SpeechSynthesisUtterance(t); u.lang = 'hi-IN'; u.rate = 0.9;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
+$('replay').onclick = () => speak($('question').textContent);
+document.querySelectorAll('.chip').forEach((c) => c.onclick = () => { $('text').value = c.dataset.t; $('text').focus(); });
 
-$('add').onclick = async () => {
-  const name = $('newName').value.trim(); if (!name) return;
-  await api('/api/elders', { name }); $('newName').value = ''; refresh();
-};
-$('sweep').onclick = async () => { const r = await api('/api/sweep', {}); await refresh(); alert(r.flagged.length ? `No response from: ${r.flagged.join(', ')}. Family alerted.` : 'Everyone who was due has checked in.'); };
-document.querySelectorAll('.chip[data-t]').forEach((c) => c.onclick = () => { $('text').value = c.dataset.t; });
+function showForm() { $('formBlock').hidden = false; $('sentBlock').hidden = true; setMic('idle'); }
+function setMic(state, msg) {
+  const m = $('mic'); m.classList.toggle('listening', state === 'listening'); m.classList.toggle('error', state === 'error');
+  $('wave').hidden = state !== 'listening';
+  $('micIcon').src = state === 'idle' ? '/assets/fw-mic.svg' : '/assets/mic-listening.svg';
+  const lab = $('micLab'); lab.replaceChildren();
+  if (state === 'listening') { const h = el('span', 'h', 'सुन रहे हैं…'); h.lang = 'hi'; lab.append(h, el('span', 'e', 'Listening…')); }
+  else if (state === 'error') lab.append(el('span', 'm', msg || 'Couldn’t hear you, please type below'));
+  else { const h = el('span', 'h', 'बोलिए'); h.lang = 'hi'; lab.append(h, el('span', 'e', 'Tap and speak')); }
+}
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, heard = false;
+if (!SR) {
+  $('mic').onclick = () => { setMic('error', 'Voice isn’t supported in this browser, please type below'); $('text').focus(); };
+} else {
+  rec = new SR(); rec.lang = 'hi-IN'; rec.interimResults = false; rec.maxAlternatives = 1;
+  rec.onresult = (ev) => { heard = true; $('text').value = ev.results[0][0].transcript; setMic('idle'); $('send').focus(); };
+  rec.onerror = () => { heard = true; setMic('error'); $('text').focus(); };
+  rec.onend = () => { if (!heard) { setMic('error'); $('text').focus(); } else if ($('mic').classList.contains('listening')) setMic('idle'); };
+  $('mic').onclick = () => { speechSynthesis.cancel(); heard = false; setMic('listening'); try { rec.start(); } catch { setMic('error'); } };
+}
 
 $('send').onclick = async () => {
   const text = $('text').value.trim(); const elderId = $('who').value;
-  if (!elderId) { alert('Add an elder first.'); return; } if (!text) return;
-  const r = await api('/api/checkin', { elderId, text });
-  const box = $('reply'); box.style.display = 'block';
-  const msg = r.status === 'ok' ? 'शुक्रिया! ख्याल रखिए। Thank you, stay warm.'
-    : r.status === 'emergency' ? 'हमने आपके परिवार को खबर कर दी है। मदद आ रही है। Your family has been alerted.'
-    : 'कंबल ओढ़िए और गर्म चाय पीजिए। हमने परिवार को बता दिया है. Your family has been told.';
-  box.textContent = msg; speak(msg); $('text').value = ''; refresh();
+  if (!elderId) { toast('Add an elder on the dashboard first.'); setView('dash'); $('newName').focus(); return; }
+  if (!text) { $('text').focus(); toast('Please say or type your answer first.'); return; }
+  if (busy) return; busy = true; $('send').disabled = true;
+  try {
+    const r = await api('/api/checkin', { elderId, text });
+    const v = REPLY[r.status] || REPLY.needs_help;
+    $('reply').className = `reply ${r.status}`; $('replyIcon').src = `/assets/${v.icon}.svg`;
+    $('replyTag').textContent = v.tag; $('replyMsg').textContent = v.msg; $('sentLine').textContent = v.line;
+    const ok = r.status === 'ok'; $('toDash').hidden = ok; $('sentRule').hidden = ok;
+    $('formBlock').hidden = true; $('sentBlock').hidden = false;
+    $('text').value = ''; speak(v.msg); refresh(); window.scrollTo(0, 0);
+  } catch (e) { toast(e.message); } finally { busy = false; $('send').disabled = false; }
 };
 
-// Speech recognition (Chrome / Edge). Falls back to typing when unavailable.
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (!SR) { $('mic').disabled = true; $('mic').textContent = 'Voice not supported in this browser - type below'; }
-else {
-  const rec = new SR(); rec.lang = 'hi-IN'; rec.interimResults = false;
-  rec.onresult = (ev) => { $('text').value = ev.results[0][0].transcript; };
-  rec.onend = () => { $('mic').classList.remove('live'); };
-  $('mic').onclick = () => { speak($('prompt').textContent); setTimeout(() => { $('mic').classList.add('live'); try { rec.start(); } catch {} }, 3500); };
+/* ---------- boot ---------- */
+setMic('idle'); setView('checkin'); refresh(); setInterval(refresh, 5000);
+// Deep links, handy for sharing a screen and for screenshots: #dashboard, #listening, #error
+{
+  const h = location.hash.slice(1);
+  if (h === 'dashboard') setView('dash');
+  else if (h === 'listening') setMic('listening');
+  else if (h === 'error') setMic('error');
 }
-
-refresh(); setInterval(refresh, 5000);
 </script>
 </body>
 </html>
