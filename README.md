@@ -49,5 +49,4 @@ Confirm the SNS subscription email to receive alerts.
 - Voice needs Chrome or Edge; other browsers fall back to typing.
 
 ## AI tools used
-
-Built with Claude Code (Anthropic) for scaffolding, code and documentation.
+Codex
