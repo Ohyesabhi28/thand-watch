@@ -4,3 +4,5 @@ samconfig.toml
 *.log
 packaged.yaml
 design/_frame-*.html
+
+dev/family.json*

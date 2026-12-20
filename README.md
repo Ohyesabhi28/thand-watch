@@ -50,3 +50,13 @@ Confirm the SNS subscription email to receive alerts.
 
 ## AI tools used
 Codex
+
+## Local family preview
+
+With Node 22, run `npm ci --prefix dev` followed by `npm start --prefix dev` and open http://127.0.0.1:8787/. Use the family dashboard to load demo names, then select an elder and city in Daily check-in. The local server bundles the React interface in dev/app.jsx on startup. Restart after JSX changes. The welcome page lets you preview replies without saving data. These features are separate from the hosted app.
+
+- The browser requests city coordinates from Open-Meteo every 15 minutes. City choice is stored per elder in this browser. A current, apparent or daily low temperature of 10°C or less prompts a warmth question. This is a demo threshold, not an official weather warning.
+- A rule-based follow-up asks for detail after recording a concern. Unclear replies may trigger review. SOS bypasses the question. The preview sends no messages and calls nobody.
+- Open alerts remain until acknowledged and resolved. The seven-day view shows the most serious event each day, including resolved events. Days roll over at midnight IST. Run missed check-in sweeps manually.
+- Use fictional data. There is no login. The server saves plain JSON in dev/family.json, excluded from Git. Reset demo clears the roster and history.
+- Run `node --test triage.test.mjs` for the shared classifier. For preview checks run `node dev/browser-test.cjs` with Edge installed. The test starts an isolated server on port 18961 with temporary data and mocked weather.
