@@ -181,7 +181,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub '${AWS::StackName}-SweepMissing'
-      AlarmDescription: No sweep invocation in the 08:30-09:30 IST window over the last 26 completed hours.
+      AlarmDescription: No sweep invocation in the 08:30-09:30 IST window over the last 26 completed hourly periods.
       Metrics:
         - Id: runs
           ReturnData: false
@@ -194,7 +194,7 @@ Resources:
                   Value: !Ref SweepFunction
             Period: 3600
             Stat: Sum
-        # The 09:00 IST schedule falls in the 03:00 UTC hourly bucket.
+        # 09:00 IST is in the 03:00 UTC bucket. Ignore invocations at all other hours.
         - Id: heartbeat
           Expression: 'IF(HOUR(runs)==3,FILL(runs,0),0)'
           ReturnData: true

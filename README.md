@@ -70,7 +70,7 @@ For home, manage the original SNS topic separately. It also receives the four Cl
 
 ### Operations
 
-The 09:00 Asia/Kolkata schedule checks for a gap over 24 hours. The manual sweep targets today's waiting profiles within the signed-in family. CloudWatch monitors API Gateway 5xx responses, errors from both functions and a missing morning invocation. The missing-sweep alarm evaluates 26 completed hourly buckets. It fills gaps with zero and counts only the 03:00 UTC bucket (08:30–09:30 IST). Manual invocations inside that hour count too. Other invocations cannot mask a missed morning. SweepErrors separately monitors execution failures. Run `python -B dev/check_sweep_alarm.py` to verify the deployed metric math using read-only queries. A budget warning applies above USD 1 of monthly actual spend. It does not stop resources. Check credits and expiration under AWS Settings → Billing.
+The 09:00 Asia/Kolkata schedule checks for a gap over 24 hours. The manual sweep targets today's waiting profiles within the signed-in family. CloudWatch monitors API Gateway 5xx responses, errors from both functions and a missing morning invocation. The missing-sweep alarm evaluates 26 completed hourly buckets. It fills gaps with zero and counts only the 03:00 UTC bucket (08:30–09:30 IST). Manual invocations inside that hour count too; other invocations cannot mask a missed morning. SweepErrors separately monitors execution failures. After deployment, run `python -B dev/check_sweep_alarm.py` for read-only synthetic checks of silence, off-hours activity and a scheduled-hour heartbeat. A budget warning applies above USD 1 of monthly actual spend. It does not stop resources. Check credits and expiration under AWS Settings → Billing.
 
 ## Known limits (honest list)
 
