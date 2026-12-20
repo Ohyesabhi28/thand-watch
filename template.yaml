@@ -181,14 +181,25 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub '${AWS::StackName}-SweepMissing'
-      Namespace: AWS::Lambda
-      MetricName: Invocations
-      Dimensions:
-        - Name: FunctionName
-          Value: !Ref SweepFunction
-      Statistic: Sum
-      Period: 3600
+      AlarmDescription: No sweep invocation in the 08:30-09:30 IST window over the last 26 completed hours.
+      Metrics:
+        - Id: runs
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS::Lambda
+              MetricName: Invocations
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref SweepFunction
+            Period: 3600
+            Stat: Sum
+        # The 09:00 IST schedule falls in the 03:00 UTC hourly bucket.
+        - Id: heartbeat
+          Expression: 'IF(HOUR(runs)==3,FILL(runs,0),0)'
+          ReturnData: true
       EvaluationPeriods: 26
+      DatapointsToAlarm: 26
       Threshold: 1
       ComparisonOperator: LessThanThreshold
       TreatMissingData: breaching
