@@ -1,5 +1,5 @@
 import { buildSync } from "esbuild";
-import { cpSync, mkdirSync, copyFileSync } from "node:fs";
+import { writeFileSync, cpSync, mkdirSync, copyFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve, join } from "node:path";
 
@@ -10,6 +10,17 @@ const dest = resolve(
 const src = join(dest, "src");
 const out = join(src, "public");
 mkdirSync(out, { recursive: true });
+writeFileSync(
+  join(dest, "api.mjs"),
+  "export { handler } from './src/api.mjs';\n",
+);
+buildSync({
+  entryPoints: [join(root, "dev", "identity.mjs")],
+  platform: "node",
+  format: "esm",
+  bundle: true,
+  outfile: join(src, "identity.mjs"),
+});
 for (const name of ["api.mjs", "common.mjs", "triage.mjs", "assets"])
   cpSync(join(root, "src", name), join(src, name), { recursive: true });
 for (const name of ["index.html", "care.css", "winter-nav.png"])

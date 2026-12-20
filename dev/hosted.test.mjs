@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, existsSync, copyFileSync } from "node:fs";
+import { writeFileSync, mkdtempSync, existsSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -14,6 +14,19 @@ copyFileSync(
   join(import.meta.dirname, "../src/sweep.mjs"),
   join(src, "sweep.mjs"),
 );
+writeFileSync(
+  join(src, "identity.mjs"),
+  'export const config={pool:"offline",client:"test",domain:"test"}; export const authenticate = h => h?.split(" ")[1]',
+);
+function seed(store) {
+  for (const [pk, sk, extra] of [
+    ["MEMBERS", "a", { family: "home" }],
+    ["MEMBERS", "b", { family: "other" }],
+    ["FAMILIES", "home", {}],
+    ["FAMILIES", "other", { notifications: true }],
+  ])
+    store.set(JSON.stringify([pk, sk]), { pk, sk, ...extra });
+}
 const fake = join(import.meta.dirname, "fake-sdk.mjs");
 const outfile = join(src, "offline.mjs");
 function compile(target, topic) {
@@ -43,8 +56,10 @@ compile(outfile, "mock");
 const { handler, scheduled, rows, messages } = await import(
   pathToFileURL(outfile)
 );
-function request(rawPath, body) {
+seed(rows);
+function request(rawPath, body, authorization = "Bearer a") {
   return handler({
+    headers: { authorization },
     rawPath,
     requestContext: { http: { method: body ? "POST" : "GET" } },
     body,
@@ -67,7 +82,7 @@ test("packaged assets, local-only controls and private files", async () => {
     assert.equal(res.statusCode, 200, path);
     if (path === "/winter-nav.png") assert.equal(res.isBase64Encoded, true);
     if (path === "/app.js") {
-      assert.match(res.body, /Shared demo/);
+      assert.match(res.body, /Family demo/);
       assert.doesNotMatch(
         res.body,
         /Reset demo|Local preview|Saved on this device|Saved on the local dashboard/,
@@ -156,6 +171,16 @@ test("hosted browser uses packaged handler without contacting external services"
         body: res.isBase64Encoded ? Buffer.from(res.body, "base64") : res.body,
       });
     });
+    await p.addInitScript(() =>
+      sessionStorage.setItem(
+        "oidc.user:https://cognito-idp.offline.amazonaws.com/offline:test",
+        JSON.stringify({
+          access_token: "a",
+          token_type: "Bearer",
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+        }),
+      ),
+    );
     await p.goto("http://offline.invalid/#dashboard");
     await p.waitForSelector(".person");
     assert.equal(await p.getByText("Reset demo").count(), 0);
@@ -175,10 +200,12 @@ test("without a topic an SOS is still recorded and no notification is submitted"
   const target = join(src, "no-topic.mjs");
   compile(target, "");
   const offline = await import(pathToFileURL(target));
+  seed(offline.rows);
   const post = async (route, body) =>
     JSON.parse(
       (
         await offline.handler({
+          headers: { authorization: "Bearer a" },
           rawPath: "/api/" + route,
           requestContext: { http: { method: "POST" } },
           body: JSON.stringify(body),
@@ -190,4 +217,40 @@ test("without a topic an SOS is still recorded and no notification is submitted"
   assert.equal(result.notification, "not_configured");
   assert.equal(result.recorded, true);
   assert.equal(offline.messages.length, 0);
+});
+
+test("family boundaries apply to reads, writes and notification topics", async () => {
+  const path = "/api/elders";
+  assert.equal((await request(path, null, "")).statusCode, 401);
+  assert.equal((await request(path, null, "Bearer stranger")).statusCode, 403);
+  const b = (route, body) =>
+    request("/api/" + route, JSON.stringify(body), "Bearer b");
+  assert.deepEqual(JSON.parse((await b("elders")).body), []);
+  const [a] = await api("elders");
+  assert.equal(
+    (
+      await b("profile", {
+        id: a.id,
+        name: "Changed",
+        age: null,
+        location: "Delhi",
+        contacts: [],
+      })
+    ).statusCode,
+    404,
+  );
+  assert.equal(
+    (await b("checkin", { elderId: a.id, sos: true, family: "home" }))
+      .statusCode,
+    404,
+  );
+  assert.equal(
+    (await b("respond", { elderId: a.id, id: "any", state: "acknowledged" }))
+      .statusCode,
+    409,
+  );
+  const { id } = JSON.parse((await b("elders", { name: "Other" })).body);
+  await b("checkin", { elderId: id, sos: true });
+  assert.match(messages.at(-1).TopicArn, /thand-watch-family-other$/);
+  assert.ok(!(await api("elders")).some((x) => x.id === id));
 });

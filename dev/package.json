@@ -7,9 +7,11 @@
     "test:all": "node --test ../triage.test.mjs weekly.test.mjs hosted.test.mjs && node browser-test.cjs"
   },
   "dependencies": {
+    "aws-jwt-verify": "^5.2.1",
+    "esbuild": "^0.27.0",
+    "oidc-client-ts": "^3.5.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "esbuild": "^0.27.0"
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
     "playwright-core": "^1.56.0",

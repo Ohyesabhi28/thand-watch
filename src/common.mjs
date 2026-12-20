@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, PutCommand, QueryCommand, UpdateCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
@@ -8,12 +9,36 @@ const db = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions
 const sns = new SNSClient({});
 const TABLE = process.env.TABLE_NAME;
 const TOPIC = process.env.TOPIC_ARN;
-const ELDERS = 'ELDERS';
+const scope = new AsyncLocalStorage();
+export async function familyFor(sub) {
+  const read = async (pk, sk) => (await db.send(new GetCommand({ TableName: TABLE, Key: {pk, sk}, ConsistentRead: true }))).Item;
+  const member = await read('MEMBERS', sub);
+  return member?.family ? read('FAMILIES', member.family) : null;
+}
+export function withFamily(family, run) {
+  if (!/^[a-z0-9-]{1,48}$/.test(family.sk)) throw Error('Invalid family');
+  const home = family.sk === 'home';
+  return scope.run({
+    prefix: home ? '' : 'FAMILY#' + family.sk + '#',
+    topic: home ? TOPIC : family.notifications === true && TOPIC ? TOPIC.split(':').slice(0,5).join(':') + ':thand-watch-family-' + family.sk : null
+  }, run);
+}
+const partition = key => scope.getStore().prefix + key;
+export async function scheduledSweep(hours, target) {
+  const families = await allRows('FAMILIES');
+  if (!families.length) throw Error('Missing family configuration');
+  const flagged = [];
+  for (const family of families) {
+    if (target && target.family !== family.sk) continue;
+    flagged.push(...await withFamily(family, () => sweep(hours, { elderId: target?.elderId })));
+  }
+  return flagged;
+}
 
 export async function createElder(name) {
   const id = randomUUID();
   const now = new Date().toISOString();
-  const elder = { pk: ELDERS, sk: `ELDER#${id}`, id, name, age: null, location: '', photo: '', contacts: [], history: [], alerts: [], status: 'waiting', createdAt: now, lastCheckinAt: now, lastText: '', reasons: [] };
+  const elder = { pk: partition('ELDERS'), sk: `ELDER#${id}`, id, name, age: null, location: '', photo: '', contacts: [], history: [], alerts: [], status: 'waiting', createdAt: now, lastCheckinAt: now, lastText: '', reasons: [] };
   await db.send(new PutCommand({ TableName: TABLE, Item: elder, ConditionExpression: 'attribute_not_exists(pk)' }));
   return strip(elder);
 }
@@ -23,12 +48,12 @@ const istDay = ms => new Date(ms + 19800000).toISOString().slice(0, 10);
 export async function listElders() {
   const elders = [];
   const today = istDay(Date.now());
-  for (const item of await allRows(ELDERS)) {
+  for (const item of await allRows(partition('ELDERS'))) {
     const elder = strip(item);
     if (istDay(Date.parse(elder.lastCheckinAt)) !== today && elder.lastMissedDay !== today) {
       Object.assign(elder, { status: 'waiting', lastText: '', reasons: [] });
     }
-    const rows = await allRows(`ELDER#${elder.id}`);
+    const rows = await allRows(partition(`ELDER#${elder.id}`));
     elder.history = rows.map(toEvent).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at));
     elder.alerts = elder.history.filter((event) => event.state && event.state !== 'resolved');
     elders.push(elder);
@@ -60,7 +85,7 @@ function toEvent(row) {
 }
 
 async function getElder(id) {
-  const out = await db.send(new GetCommand({ TableName: TABLE, Key: { pk: ELDERS, sk: `ELDER#${id}` } }));
+  const out = await db.send(new GetCommand({ TableName: TABLE, Key: { pk: partition('ELDERS'), sk: `ELDER#${id}` } }));
   return out.Item;
 }
 
@@ -71,7 +96,7 @@ export async function updateProfile(body) {
   const elder = await getElder(String(id));
   if (!elder) return null;
   const profile = { name: name.trim(), age, location: location.trim(), photo, contacts: contacts.map(({ name: n, relationship, phone }) => ({ name: n.trim(), relationship: relationship.trim(), phone: phone.trim() })) };
-  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: ELDERS, sk: `ELDER#${id}` }, UpdateExpression: 'SET #n = :n, #a = :a, #l = :l, #p = :p, #c = :c', ExpressionAttributeNames: { '#n': 'name', '#a':'age', '#l':'location', '#p':'photo', '#c':'contacts' }, ExpressionAttributeValues: { ':n': profile.name, ':a': profile.age, ':l': profile.location, ':p': profile.photo, ':c': profile.contacts }, ConditionExpression: 'attribute_exists(pk)' }));
+  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: partition('ELDERS'), sk: `ELDER#${id}` }, UpdateExpression: 'SET #n = :n, #a = :a, #l = :l, #p = :p, #c = :c', ExpressionAttributeNames: { '#n': 'name', '#a':'age', '#l':'location', '#p':'photo', '#c':'contacts' }, ExpressionAttributeValues: { ':n': profile.name, ':a': profile.age, ':l': profile.location, ':p': profile.photo, ':c': profile.contacts }, ConditionExpression: 'attribute_exists(pk)' }));
   return { saved: true };
 }
 
@@ -82,8 +107,8 @@ export async function checkin(id, text, { sos = false } = {}) {
   const result = assess(text, sos);
   const idForEvent = randomUUID();
   const event = { id: idForEvent, at: now, kind: result.status, message: sos ? 'SOS' : text, ...(result.status === 'ok' ? {} : { state: 'open' }), reasons: result.reasons };
-  if (result.status === 'ok') await db.send(new PutCommand({ TableName: TABLE, Item: { pk: `ELDER#${id}`, sk: `CHECKIN#${now}#${idForEvent}`, ...event, text: sos ? 'SOS' : text, score: result.score } }));
-  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: ELDERS, sk: `ELDER#${id}` }, UpdateExpression: 'SET #s = :s, lastCheckinAt = :t, lastText = :x, reasons = :r, #score = :c', ExpressionAttributeNames: { '#s': 'status', '#score':'score' }, ExpressionAttributeValues: { ':s': result.status, ':t': now, ':x': sos ? 'SOS' : text, ':r': result.reasons, ':c': result.score } }));
+  if (result.status === 'ok') await db.send(new PutCommand({ TableName: TABLE, Item: { pk: partition(`ELDER#${id}`), sk: `CHECKIN#${now}#${idForEvent}`, ...event, text: sos ? 'SOS' : text, score: result.score } }));
+  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: partition('ELDERS'), sk: `ELDER#${id}` }, UpdateExpression: 'SET #s = :s, lastCheckinAt = :t, lastText = :x, reasons = :r, #score = :c', ExpressionAttributeNames: { '#s': 'status', '#score':'score' }, ExpressionAttributeValues: { ':s': result.status, ':t': now, ':x': sos ? 'SOS' : text, ':r': result.reasons, ':c': result.score } }));
 
   let alertResult = { recorded: false, notification: 'not_needed' };
   if (result.status !== 'ok') alertResult = await notify(elder, event);
@@ -97,7 +122,7 @@ export async function respond(elderId, id, state) {
   const now = new Date().toISOString();
   try {
     const condition = prior === 'open' ? '#s = :prior OR attribute_not_exists(#s)' : '#s = :prior';
-    const updated = await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: `ELDER#${elderId}`, sk: `ALERT#${id}` }, UpdateExpression: 'SET #s = :next, #t = :now', ConditionExpression: 'attribute_exists(pk) AND (' + condition + ')', ExpressionAttributeNames: { '#s': 'state', '#t': `${state}At` }, ExpressionAttributeValues: { ':next': state, ':prior': prior, ':now': now }, ReturnValues: 'ALL_NEW' }));
+    const updated = await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: partition(`ELDER#${elderId}`), sk: `ALERT#${id}` }, UpdateExpression: 'SET #s = :next, #t = :now', ConditionExpression: 'attribute_exists(pk) AND (' + condition + ')', ExpressionAttributeNames: { '#s': 'state', '#t': `${state}At` }, ExpressionAttributeValues: { ':next': state, ':prior': prior, ':now': now }, ReturnValues: 'ALL_NEW' }));
     return toEvent(updated.Attributes);
   } catch (err) {
     if (err.name === 'ConditionalCheckFailedException') return { conflict: true };
@@ -105,16 +130,17 @@ export async function respond(elderId, id, state) {
   }
 }
 
-export async function sweep(hours, { onlyWaiting = false } = {}) {
+export async function sweep(hours, { onlyWaiting = false, elderId } = {}) {
   const cutoff = Date.now() - hours * 3600 * 1000;
   const today = istDay(Date.now());
   const flagged = [];
   for (const e of await listElders()) {
+    if (elderId && e.id !== elderId) continue;
     const last = new Date(e.lastCheckinAt).getTime();
     if (onlyWaiting && e.status !== 'waiting') continue;
     if ((onlyWaiting || last < cutoff) && e.lastMissedDay !== today) {
       try {
-        await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: ELDERS, sk: `ELDER#${e.id}` }, UpdateExpression: 'SET #s = :s, reasons = :r, lastMissedDay = :d', ConditionExpression: '(attribute_not_exists(lastMissedDay) OR lastMissedDay <> :d) AND lastCheckinAt = :last', ExpressionAttributeNames: { '#s': 'status' }, ExpressionAttributeValues: { ':s': 'no_response', ':r': ['no check-in received'], ':d': today, ':last': e.lastCheckinAt } }));
+        await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: partition('ELDERS'), sk: `ELDER#${e.id}` }, UpdateExpression: 'SET #s = :s, reasons = :r, lastMissedDay = :d', ConditionExpression: '(attribute_not_exists(lastMissedDay) OR lastMissedDay <> :d) AND lastCheckinAt = :last', ExpressionAttributeNames: { '#s': 'status' }, ExpressionAttributeValues: { ':s': 'no_response', ':r': ['no check-in received'], ':d': today, ':last': e.lastCheckinAt } }));
       } catch (err) {
         if (err.name === 'ConditionalCheckFailedException') continue;
         throw err;
@@ -127,10 +153,11 @@ export async function sweep(hours, { onlyWaiting = false } = {}) {
 }
 
 async function notify(elder, event) {
-  await db.send(new PutCommand({ TableName: TABLE, Item: { pk: `ELDER#${elder.id}`, sk: `ALERT#${event.id}`, ...event } }));
-  if (!TOPIC) return { recorded: true, notification: 'not_configured' };
+  await db.send(new PutCommand({ TableName: TABLE, Item: { pk: partition(`ELDER#${elder.id}`), sk: `ALERT#${event.id}`, ...event } }));
+  const topic = scope.getStore().topic;
+  if (!topic) return { recorded: true, notification: 'not_configured' };
   try {
-    await sns.send(new PublishCommand({ TopicArn: TOPIC, Subject: `Thand Watch: ${event.kind.replace('_', ' ')} - ${elder.name}`.slice(0, 99), Message: event.message }));
+    await sns.send(new PublishCommand({ TopicArn: topic, Subject: `Thand Watch: ${event.kind.replace('_', ' ')} - ${elder.name}`.slice(0, 99), Message: event.message }));
     return { recorded: true, notification: 'submitted' };
   } catch (err) {
     console.error('SNS publish failed', err.name);

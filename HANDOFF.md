@@ -4,7 +4,7 @@
 
 Thand Watch is a winter hackathon project for elders living alone. An elder answers a short Hindi check-in. A caregiver reviews replies, follows up on missed check-ins and resolves alerts.
 
-**Start in `dev/`.** The local preview and hosted bundle now share the React interface. The hosted integration has passed offline tests using simulated services. Live deployment and notification delivery remain unverified. Local work needs no cloud credentials.
+**Start in `dev/`.** The local preview and hosted bundle now share the React interface. The hosted integration has passed offline tests using simulated services. The invite-only AWS release is live. See [deployment and family administration](README.md#build-and-deploy-the-hosted-react-app). Local work needs no cloud credentials.
 
 ## Run the current app
 
@@ -46,19 +46,17 @@ Charts count individual records, including follow-ups and missed check-ins. The 
 
 ## Remaining work, in priority order
 
-### 1. Validate the integrated build
+### 1. AWS verification
 
-The [Makefile](Makefile) calls [build.mjs](dev/build.mjs) to package React and the API. The [hosted handler](src/api.mjs) serves the bundle. [Backend logic](src/common.mjs) covers profiles, history, explicit SOS, acknowledgment and resolution. Both backends use the same review policy. The hosted build excludes demo reset and reports notification submission separately from delivery.
+- [x] Restored CloudFormation deployments using a scoped service role and packaged SAM templates.
+- [x] Tested Cognito sign-in, sign-out, family boundaries and profile changes against AWS. The local preview intentionally runs without sign-in.
+- [x] Tested a one-time EventBridge schedule with the deployed sweep and a single overdue fixture. SNS reported one delivery. The regular 9 AM IST trigger remains enabled.
+- [x] Configured four CloudWatch alarms and a USD 1 monthly actual-spend notification.
 
-- [x] Test the packaged UI and handler offline with [simulated services](dev/hosted.test.mjs), including missing and failed notifications, pagination, IST rollover and duplicate sweep prevention.
-- [ ] In the next authorized deployment phase, verify the complete SAM build and test with fictional data on the target project. The local build command below only packages the API and web assets.
-- [ ] Verify persistence across devices and check that the dashboard resets at midnight IST. The scheduled sweep uses a rolling window, while the manual sweep checks who is still waiting today.
+### 2. Before real-world use
 
-### 2. Protect family data and verify actual delivery
-
-- [ ] Add sign-in, family-level authorization and private access to records and photos before using real data. Test that one family cannot read or change another family’s records.
-- [ ] Decide which contacts receive which alerts. The original backend publishes to a configured SNS topic. Saving a phone number in a profile does not subscribe anyone.
-- [ ] Confirm the test email subscription, verify delivery for concern, SOS and missed check-ins, and handle delivery failures explicitly. Never imply help is coming based only on an API success.
+- [ ] Verify a regular morning run in CloudWatch. Exercise alarm delivery and billing notifications in a controlled test. Review retries for failed SNS publications.
+- [ ] Review role separation within families, data retention, backups and privacy. Keep testing with fictional data.
 
 ### 3. Test and prepare the submission
 

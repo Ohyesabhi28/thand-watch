@@ -1,3 +1,4 @@
+import { Session, headers, logout } from "./Session";
 import { Profile } from "./Profile";
 import { Forecast } from "./Forecast";
 import { useVoice, VoicePanel } from "./Voice";
@@ -46,15 +47,16 @@ const stamp = (t) =>
     minute: "2-digit",
   });
 async function api(path, body) {
+  const auth = await headers();
   const res = await fetch(
     "/api/" + path,
     body
       ? {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { ...auth, "content-type": "application/json" },
           body: JSON.stringify(body),
         }
-      : { cache: "no-store" },
+      : { cache: "no-store", headers: auth },
   );
   const data = await res.json();
   if (!res.ok) throw Error(data.error || "Please retry");
@@ -428,7 +430,7 @@ function Checkin({ elder, elders, select, go, run, busy }) {
       </div>
       <small className="demo-warning">
         {__HOSTED__
-          ? "Shared demo · SOS can notify configured subscribers. It does not call emergency services."
+          ? "Family demo · SOS can notify configured subscribers. It does not call emergency services."
           : "Local demo · SOS records an alert on the dashboard. It does not call or message anyone."}
       </small>
       <section className="recent">
@@ -871,10 +873,10 @@ function App() {
       </main>
       <footer>
         <div className="bar">
-          <b>Thand Watch</b>
+          <b>Thand Watch</b>{__HOSTED__ && <button onClick={logout}>Sign out</button>}
           <span>
             {__HOSTED__
-              ? "Shared demo · Use fictional details only"
+              ? "Family demo · Use fictional details only"
               : "Local preview · No calls or messages sent"}
           </span>
         </div>
@@ -882,4 +884,4 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(__HOSTED__ ? <Session><App /></Session> : <App />);

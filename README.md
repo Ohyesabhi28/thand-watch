@@ -4,7 +4,7 @@
 
 Every winter, cold waves hit elders who live alone hardest: no heating, no blanket, a dizzy spell, a fall at night. Their families live in other cities and only find out hours later. Thand Watch asks the elder one spoken question each morning in Hindi, reads the answer, and alerts the family the moment something sounds wrong, or when there is no answer at all.
 
-**Previously deployed app:** https://2sygphz5g6.execute-api.ap-southeast-2.amazonaws.com/ (operational status unverified)
+**Invite-only hosted app:** https://2sygphz5g6.execute-api.ap-southeast-2.amazonaws.com/
 
 ## How it works
 
@@ -43,20 +43,38 @@ Open `http://127.0.0.1:8787/` or `http://127.0.0.1:8787/#dashboard`. Restart the
 
 ## Build and deploy the hosted React app
 
-The SAM API now serves the React app and implements the UI's profile, check-in, history, alert response and sweep contracts. Build the hosted bundle before SAM:
+The existing Sydney project uses the AWS CLI with the selected profile. Run from the repository root with Node 22, Python 3 and Edge installed. The preview command packages just the runtime files, reuses the stack's parameters and service role, uploads to the existing artifact bucket and creates a change set. Review the change list before executing it.
 
-```
+```sh
 npm ci --prefix dev
-node --test triage.test.mjs dev/weekly.test.mjs
-sam build
-sam deploy --stack-name thand-watch --resolve-s3 --capabilities CAPABILITY_IAM --region <your-region> --profile <profile> --parameter-overrides AlertEmail=you@example.com
+npm run test:all --prefix dev
+python dev/aws_admin.py preview
+aws cloudformation execute-change-set --stack-name thand-watch --change-set-name CHANGE_SET_FROM_PREVIEW --region ap-southeast-2
+aws cloudformation wait stack-update-complete --stack-name thand-watch --region ap-southeast-2
 ```
 
-SAM's Makefile build bundles `dev/app.jsx` with esbuild and packages the React assets with the API. Confirm the SNS subscription email to receive notification submissions. SNS acceptance does not confirm email delivery. The hosted demo still has no sign-in or family isolation and must not be used with real family data. The destructive reset route is available only in the local preview.
+The Cognito Lite pool, classic hosted domain, public authorization-code client with PKCE, deployment role, budget, topic publishing policy and family memberships are managed outside this stack. Preserve them during updates. The callback and sign-out URL is the live API root with a trailing slash. UserPoolId, WebClientId and LoginDomain are required stack parameters. The API verifies Cognito access tokens and resolves the subject through the MEMBERS partition. A missing mapping denies access. The original family's key is `home` and it retains the original partitions and topic. Other families use prefixed partitions and separate topics.
+
+### Invite a family
+
+Only a trusted project administrator should run these commands. Use a unique lowercase slug without personal details. Skip create for an existing family. Invitation and notification subscription are separate emails. Confirm the SNS link and verify the entire recipient list before enabling notifications.
+
+```sh
+python dev/aws_admin.py create FAMILY_SLUG
+python dev/aws_admin.py invite FAMILY_SLUG MEMBER_EMAIL
+python dev/aws_admin.py subscribe FAMILY_SLUG ALERT_EMAIL
+python dev/aws_admin.py enable FAMILY_SLUG
+```
+
+For home, manage the original SNS topic separately. It also receives the four CloudWatch alarms. Profile phone numbers only provide tap-to-call links. The hosted app has no reset endpoint. Remove a member's DynamoDB mapping when revoking access and review their SNS subscription separately.
+
+### Operations
+
+The 09:00 Asia/Kolkata schedule checks for a gap over 24 hours. The manual sweep targets today's waiting profiles within the signed-in family. CloudWatch monitors API Gateway 5xx responses, errors from both functions and 26 consecutive hourly periods without a sweep invocation. A manual Lambda invocation also counts for this last alarm. A budget warning applies above USD 1 of monthly actual spend. It does not stop resources. Check credits and expiration under AWS Settings → Billing.
 
 ## Known limits (honest list)
 
-- Demo has no login. Anyone with the URL can add elders and check in. A production version needs Cognito and per-family access.
+- All invited members of one family can edit profiles and handle alerts. Use fictional data until privacy, retention and recovery controls are reviewed.
 - Check-ins come through a web page, not a phone call. Real calls would use Amazon Connect or a WhatsApp integration.
 - Keyword triage can miss unusual phrasing. It is built to over-alert rather than miss a fall.
 - Voice needs Chrome or Edge; other browsers fall back to typing.
