@@ -59,6 +59,9 @@ export class UpdateCommand extends Command {
         name: "ConditionalCheckFailedException",
       });
     };
+    if (condition.includes("AND ((#s = :prior")) {
+      throw new Error("Invalid ConditionExpression: redundant parentheses");
+    }
     if (!item && condition.includes("attribute_exists(pk)")) conflict();
     if (v[":prior"] && (item?.state ?? "open") !== v[":prior"]) conflict();
     if (

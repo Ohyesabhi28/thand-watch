@@ -96,7 +96,7 @@ export async function respond(elderId, id, state) {
   const prior = state === 'acknowledged' ? 'open' : 'acknowledged';
   const now = new Date().toISOString();
   try {
-    const condition = prior === 'open' ? '(#s = :prior OR attribute_not_exists(#s))' : '#s = :prior';
+    const condition = prior === 'open' ? '#s = :prior OR attribute_not_exists(#s)' : '#s = :prior';
     const updated = await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: `ELDER#${elderId}`, sk: `ALERT#${id}` }, UpdateExpression: 'SET #s = :next, #t = :now', ConditionExpression: 'attribute_exists(pk) AND (' + condition + ')', ExpressionAttributeNames: { '#s': 'state', '#t': `${state}At` }, ExpressionAttributeValues: { ':next': state, ':prior': prior, ':now': now }, ReturnValues: 'ALL_NEW' }));
     return toEvent(updated.Attributes);
   } catch (err) {
