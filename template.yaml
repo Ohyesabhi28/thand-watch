@@ -63,9 +63,11 @@ Resources:
 
   ApiFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
     Properties:
-      CodeUri: src/
-      Handler: api.handler
+      CodeUri: .
+      Handler: src/api.handler
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - SNSPublishMessagePolicy: { TopicName: !GetAtt AlertTopic.TopicName }
@@ -79,6 +81,15 @@ Resources:
         Assets:
           Type: HttpApi
           Properties: { ApiId: !Ref ThandApi, Path: '/assets/{file}', Method: GET }
+        AppScript:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ThandApi, Path: /app.js, Method: GET }
+        Stylesheet:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ThandApi, Path: /care.css, Method: GET }
+        NavbarArtwork:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ThandApi, Path: /winter-nav.png, Method: GET }
 
   SweepFunction:
     Type: AWS::Serverless::Function
