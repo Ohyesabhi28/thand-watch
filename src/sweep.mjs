@@ -4,6 +4,6 @@ import { sweep } from './common.mjs';
 export const handler = async () => {
   const hours = Number(process.env.MISSED_AFTER_HOURS || 24);
   const flagged = await sweep(hours);
-  console.log(JSON.stringify({ msg: 'daily sweep', hours, flagged }));
+  console.log(JSON.stringify({ msg: 'daily sweep', hours, count: flagged.length }));
   return { flagged };
 };

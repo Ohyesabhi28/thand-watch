@@ -2,7 +2,9 @@
   "private": true,
   "scripts": {
     "start": "node server.mjs",
-    "test": "node browser-test.cjs"
+    "build": "node build.mjs",
+    "test": "node browser-test.cjs",
+    "test:all": "node --test ../triage.test.mjs weekly.test.mjs hosted.test.mjs && node browser-test.cjs"
   },
   "dependencies": {
     "react": "^19.2.0",

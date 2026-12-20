@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, PutCommand, QueryCommand, UpdateCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
 import { SNSClient, PublishCommand } from '@aws-sdk/client-sns';
-import { triage } from './triage.mjs';
+import { assess } from './triage.mjs';
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 const sns = new SNSClient({});
@@ -18,11 +18,16 @@ export async function createElder(name) {
   return strip(elder);
 }
 
+const istDay = ms => new Date(ms + 19800000).toISOString().slice(0, 10);
+
 export async function listElders() {
-  const out = await db.send(new QueryCommand({ TableName: TABLE, KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': ELDERS } }));
   const elders = [];
-  for (const item of out.Items || []) {
+  const today = istDay(Date.now());
+  for (const item of await allRows(ELDERS)) {
     const elder = strip(item);
+    if (istDay(Date.parse(elder.lastCheckinAt)) !== today && elder.lastMissedDay !== today) {
+      Object.assign(elder, { status: 'waiting', lastText: '', reasons: [] });
+    }
     const rows = await allRows(`ELDER#${elder.id}`);
     elder.history = rows.map(toEvent).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at));
     elder.alerts = elder.history.filter((event) => event.state && event.state !== 'resolved');
@@ -35,7 +40,7 @@ async function allRows(pk) {
   const items = [];
   let key;
   do {
-    const out = await db.send(new QueryCommand({ TableName: TABLE, KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': pk }, ExclusiveStartKey: key }));
+    const out = await db.send(new QueryCommand({ TableName: TABLE, KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': pk }, ConsistentRead: true, ExclusiveStartKey: key }));
     items.push(...(out.Items || []));
     key = out.LastEvaluatedKey;
   } while (key);
@@ -62,11 +67,11 @@ async function getElder(id) {
 export async function updateProfile(body) {
   const { id, name, age, location, photo = '', contacts } = body;
   const valid = (value, limit) => typeof value === 'string' && value.length <= limit;
-  if (!id || !valid(name, 60) || !name.trim() || !valid(location, 100) || !(age === null || (Number.isInteger(age) && age >= 1 && age <= 125)) || !valid(photo, 250000) || (photo && !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(photo)) || !Array.isArray(contacts) || contacts.length > 8 || contacts.some((c) => !c || !valid(c.name, 60) || !c.name.trim() || !valid(c.relationship, 40) || !valid(c.phone, 30) || !/^\+?[\d ()-]+$/.test(c.phone) || !/^\d{7,15}$/.test(c.phone.replace(/\D/g, '')))) return { error: 'Check the profile fields. Contact numbers need 7–15 digits.' };
+  if (!valid(id, 64) || !id || !valid(name, 60) || !name.trim() || !valid(location, 100) || !(age === null || (Number.isInteger(age) && age >= 1 && age <= 125)) || !valid(photo, 250000) || (photo && !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(photo)) || !Array.isArray(contacts) || contacts.length > 8 || contacts.some((c) => !c || !valid(c.name, 60) || !c.name.trim() || !valid(c.relationship, 40) || !valid(c.phone, 30) || !/^\+?[\d ()-]+$/.test(c.phone) || !/^\d{7,15}$/.test(c.phone.replace(/\D/g, '')))) return { error: 'Check the profile fields. Contact numbers need 7–15 digits.' };
   const elder = await getElder(String(id));
   if (!elder) return null;
   const profile = { name: name.trim(), age, location: location.trim(), photo, contacts: contacts.map(({ name: n, relationship, phone }) => ({ name: n.trim(), relationship: relationship.trim(), phone: phone.trim() })) };
-  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: ELDERS, sk: `ELDER#${id}` }, UpdateExpression: 'SET #n = :n, age = :a, location = :l, photo = :p, contacts = :c', ExpressionAttributeNames: { '#n': 'name' }, ExpressionAttributeValues: { ':n': profile.name, ':a': profile.age, ':l': profile.location, ':p': profile.photo, ':c': profile.contacts }, ConditionExpression: 'attribute_exists(pk)' }));
+  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: ELDERS, sk: `ELDER#${id}` }, UpdateExpression: 'SET #n = :n, #a = :a, #l = :l, #p = :p, #c = :c', ExpressionAttributeNames: { '#n': 'name', '#a':'age', '#l':'location', '#p':'photo', '#c':'contacts' }, ExpressionAttributeValues: { ':n': profile.name, ':a': profile.age, ':l': profile.location, ':p': profile.photo, ':c': profile.contacts }, ConditionExpression: 'attribute_exists(pk)' }));
   return { saved: true };
 }
 
@@ -74,11 +79,11 @@ export async function checkin(id, text, { sos = false } = {}) {
   const elder = await getElder(id);
   if (!elder) return null;
   const now = new Date().toISOString();
-  const result = sos ? { status: 'emergency', score: 100, reasons: ['SOS'] } : triage(text);
+  const result = assess(text, sos);
   const idForEvent = randomUUID();
   const event = { id: idForEvent, at: now, kind: result.status, message: sos ? 'SOS' : text, ...(result.status === 'ok' ? {} : { state: 'open' }), reasons: result.reasons };
   if (result.status === 'ok') await db.send(new PutCommand({ TableName: TABLE, Item: { pk: `ELDER#${id}`, sk: `CHECKIN#${now}#${idForEvent}`, ...event, text: sos ? 'SOS' : text, score: result.score } }));
-  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: ELDERS, sk: `ELDER#${id}` }, UpdateExpression: 'SET #s = :s, lastCheckinAt = :t, lastText = :x, reasons = :r, score = :c', ExpressionAttributeNames: { '#s': 'status' }, ExpressionAttributeValues: { ':s': result.status, ':t': now, ':x': sos ? 'SOS' : text, ':r': result.reasons, ':c': result.score } }));
+  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: ELDERS, sk: `ELDER#${id}` }, UpdateExpression: 'SET #s = :s, lastCheckinAt = :t, lastText = :x, reasons = :r, #score = :c', ExpressionAttributeNames: { '#s': 'status', '#score':'score' }, ExpressionAttributeValues: { ':s': result.status, ':t': now, ':x': sos ? 'SOS' : text, ':r': result.reasons, ':c': result.score } }));
 
   let alertResult = { recorded: false, notification: 'not_needed' };
   if (result.status !== 'ok') alertResult = await notify(elder, event);
@@ -87,26 +92,27 @@ export async function checkin(id, text, { sos = false } = {}) {
 
 export async function respond(elderId, id, state) {
   if (!['acknowledged', 'resolved'].includes(state)) return { error: 'invalid state' };
+  if (!elderId || !id) return { error: 'missing elder or alert id' };
   const prior = state === 'acknowledged' ? 'open' : 'acknowledged';
   const now = new Date().toISOString();
   try {
     const condition = prior === 'open' ? '(#s = :prior OR attribute_not_exists(#s))' : '#s = :prior';
-    await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: `ELDER#${elderId}`, sk: `ALERT#${id}` }, UpdateExpression: 'SET #s = :next, #t = :now', ConditionExpression: condition, ExpressionAttributeNames: { '#s': 'state', '#t': `${state}At` }, ExpressionAttributeValues: { ':next': state, ':prior': prior, ':now': now }, ReturnValues: 'ALL_NEW' }));
+    const updated = await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: `ELDER#${elderId}`, sk: `ALERT#${id}` }, UpdateExpression: 'SET #s = :next, #t = :now', ConditionExpression: 'attribute_exists(pk) AND (' + condition + ')', ExpressionAttributeNames: { '#s': 'state', '#t': `${state}At` }, ExpressionAttributeValues: { ':next': state, ':prior': prior, ':now': now }, ReturnValues: 'ALL_NEW' }));
+    return toEvent(updated.Attributes);
   } catch (err) {
     if (err.name === 'ConditionalCheckFailedException') return { conflict: true };
     throw err;
   }
-  return (await allRows(`ELDER#${elderId}`)).map(toEvent).find((event) => event?.id === id) || null;
 }
 
 export async function sweep(hours, { onlyWaiting = false } = {}) {
   const cutoff = Date.now() - hours * 3600 * 1000;
-  const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  const today = istDay(Date.now());
   const flagged = [];
   for (const e of await listElders()) {
     const last = new Date(e.lastCheckinAt).getTime();
     if (onlyWaiting && e.status !== 'waiting') continue;
-    if (last < cutoff && e.lastMissedDay !== today) {
+    if ((onlyWaiting || last < cutoff) && e.lastMissedDay !== today) {
       try {
         await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: ELDERS, sk: `ELDER#${e.id}` }, UpdateExpression: 'SET #s = :s, reasons = :r, lastMissedDay = :d', ConditionExpression: '(attribute_not_exists(lastMissedDay) OR lastMissedDay <> :d) AND lastCheckinAt = :last', ExpressionAttributeNames: { '#s': 'status' }, ExpressionAttributeValues: { ':s': 'no_response', ':r': ['no check-in received'], ':d': today, ':last': e.lastCheckinAt } }));
       } catch (err) {
@@ -127,7 +133,7 @@ async function notify(elder, event) {
     await sns.send(new PublishCommand({ TopicArn: TOPIC, Subject: `Thand Watch: ${event.kind.replace('_', ' ')} - ${elder.name}`.slice(0, 99), Message: event.message }));
     return { recorded: true, notification: 'submitted' };
   } catch (err) {
-    console.error('SNS publish failed', err);
+    console.error('SNS publish failed', err.name);
     return { recorded: true, notification: 'failed' };
   }
 }

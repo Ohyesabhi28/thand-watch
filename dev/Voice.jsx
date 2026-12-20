@@ -310,7 +310,7 @@ export function VoicePanel({ voice, cold, prompt, sent, busy, answer, lock }) {
         <small role="status">
           {notice ||
             (sent
-              ? "Saved on this device"
+              ? "Saved on the dashboard"
               : voice.handsFree
                 ? "Auto-saving spoken replies · Say “stop” or “रुको” while listening to end."
                 : active

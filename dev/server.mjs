@@ -3,12 +3,13 @@
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { existsSync, writeFileSync, renameSync, readFileSync } from "node:fs";
-import { triage } from "../src/triage.mjs";
+import { assess } from "../src/triage.mjs";
 
 import { buildSync } from "esbuild";
 const bundle = buildSync({
   entryPoints: [fileURLToPath(new URL("./app.jsx", import.meta.url))],
   bundle: true,
+  define: { __HOSTED__: "false" },
   write: false,
   minify: true,
   jsx: "automatic",
@@ -246,22 +247,7 @@ http
         if (!e) return send(res, 404, { error: "unknown elder" });
         if (!text)
           return send(res, 400, { error: "elderId and text are required" });
-        const r =
-          body.sos === true
-            ? { status: "emergency", score: 100, reasons: ["SOS"] }
-            : triage(text);
-        const clearAnswer =
-          /^(?:i(?:'m| am)? )?(?:ok|okay|well|warm|safe)[.! ]*$/i.test(text);
-        if (
-          r.status === "ok" &&
-          !clearAnswer &&
-          (r.score > 0 ||
-            r.reasons.includes("no concern detected") ||
-            /not (?!cold)|unwell|नहीं|nahi/i.test(text))
-        ) {
-          r.status = "needs_help";
-          r.reasons = ["Please check with family"];
-        }
+        const r = assess(text, body.sos === true);
         Object.assign(e, {
           status: r.status,
           lastCheckinAt: new Date().toISOString(),

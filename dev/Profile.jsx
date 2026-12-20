@@ -112,8 +112,8 @@ export function Profile({ elder, close, save }) {
           </button>
         </div>
         <small>
-          Local demo · Use fictional details. Anyone with access to this app can
-          view them.
+          {__HOSTED__ ? "Shared demo" : "Local demo"} · Use fictional details.
+          Anyone with access to this app can view them.
         </small>
         <fieldset disabled={busy}>
           <div className="actions portrait">

@@ -9,7 +9,7 @@ const staticFiles = {
 };
 const assetCache = new Map();
 function staticFile(path) {
-  const entry = staticFiles[path];
+  const entry = Object.hasOwn(staticFiles,path) && staticFiles[path];
   return entry && { body: readFileSync(new URL(`./public/${entry[0]}`, import.meta.url)), type: entry[1] };
 }
 function asset(file) {
@@ -20,7 +20,7 @@ function asset(file) {
   }
   return assetCache.get(file);
 }
-const json = (code, body) => ({ statusCode: code, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const json = (code, body) => ({ statusCode: code, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }, body: JSON.stringify(body) });
 
 export const handler = async (event) => {
   const method = event.requestContext.http.method;
@@ -28,7 +28,7 @@ export const handler = async (event) => {
   try {
     if (method === 'GET' && staticFiles[path]) {
       const file = staticFile(path);
-      return { statusCode: 200, headers: { 'content-type': file.type, 'x-content-type-options': 'nosniff', 'cache-control': path === '/' ? 'no-cache' : 'public, max-age=3600' }, body: file.type === 'image/png' ? file.body.toString('base64') : file.body.toString('utf8'), ...(file.type === 'image/png' ? { isBase64Encoded: true } : {}) };
+      return { statusCode: 200, headers: { 'content-type': file.type, 'x-content-type-options': 'nosniff', 'cache-control': path === '/' || path === '/app.js' || path === '/care.css' ? 'no-cache' : 'public, max-age=3600' }, body: file.type === 'image/png' ? file.body.toString('base64') : file.body.toString('utf8'), ...(file.type === 'image/png' ? { isBase64Encoded: true } : {}) };
     }
     if (method === 'GET' && path.startsWith('/assets/')) {
       const svg = asset(path.slice('/assets/'.length));

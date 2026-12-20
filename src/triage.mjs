@@ -65,3 +65,22 @@ export function triage(rawText) {
   const said_ok = OK_WORDS.some((w) => text.includes(w));
   return { status: 'ok', score, reasons: said_ok ? ['says they are fine'] : ['no concern detected'] };
 }
+
+// Preserve the raw classifier for scoring. Apply the same review policy on both servers.
+export function assess(text, sos = false) {
+  if (sos) return { status: "emergency", score: 100, reasons: ["SOS"] };
+  const r = triage(text);
+  const clearAnswer =
+    /^(?:i(?:'m| am)? )?(?:ok|okay|well|warm|safe)[.! ]*$/i.test(text);
+  if (
+    r.status === "ok" &&
+    !clearAnswer &&
+    (r.score > 0 ||
+      r.reasons.includes("no concern detected") ||
+      /not (?!cold)|unwell|नहीं|nahi/i.test(text))
+  ) {
+    r.status = "needs_help";
+    r.reasons = ["Please check with family"];
+  }
+  return r;
+}

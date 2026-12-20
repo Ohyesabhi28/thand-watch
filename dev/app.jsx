@@ -266,7 +266,7 @@ function Checkin({ elder, elders, select, go, run, busy }) {
           : r.status === "needs_help"
             ? "आपकी बात दर्ज हो गई है। परिवार के डैशबोर्ड पर अलर्ट दिखेगा।"
             : "धन्यवाद। आपका जवाब दर्ज हुआ। अपना ख्याल रखिए।";
-      update((t) => [...t, { prompt, text }]);
+      update((t) => [...t, { prompt, text, notification: r.notification }]);
       set("");
       freeze(next);
       if (!more) done(r.status);
@@ -333,7 +333,7 @@ function Checkin({ elder, elders, select, go, run, busy }) {
             aria-label="Current conversation"
             ref={log}
           >
-            {turns.map(({ prompt, text }, i) => (
+            {turns.map(({ prompt, text, notification }, i) => (
               <div key={i}>
                 <small>Thand Watch</small>
                 <div className="bubble" lang="hi">
@@ -343,6 +343,17 @@ function Checkin({ elder, elders, select, go, run, busy }) {
                 <div className="bubble mine" lang="hi">
                   {text}
                 </div>
+                {__HOSTED__ && notification !== "not_needed" && (
+                  <small role="status">
+                    {notification === "submitted"
+                      ? "Alert submitted. Email delivery is unconfirmed."
+                      : notification === "failed"
+                        ? "Alert saved. Notification submission failed."
+                        : notification === "not_configured"
+                          ? "Alert saved. Notifications are not configured."
+                          : "Notification status unknown."}
+                  </small>
+                )}
               </div>
             ))}
             <small>Thand Watch</small>
@@ -359,7 +370,9 @@ function Checkin({ elder, elders, select, go, run, busy }) {
             <div id="sentBlock" className="enter">
               <strong className={"tag " + sent}>{labels[sent]}</strong>
               <p>
-                Saved on the local dashboard. No calls or messages were sent.
+                {__HOSTED__
+                  ? "Saved on the family dashboard. No phone call was placed."
+                  : "Saved on the local dashboard. No calls or messages were sent."}{" "}
                 Earlier alerts stay open for review.
               </p>
               <div className="actions">
@@ -414,8 +427,9 @@ function Checkin({ elder, elders, select, go, run, busy }) {
         </section>
       </div>
       <small className="demo-warning">
-        Local demo · SOS records an alert on the dashboard. It does not call or
-        message anyone.
+        {__HOSTED__
+          ? "Shared demo · SOS can notify configured subscribers. It does not call emergency services."
+          : "Local demo · SOS records an alert on the dashboard. It does not call or message anyone."}
       </small>
       <section className="recent">
         <h2>{elder.name} · Latest check-in</h2>
@@ -682,15 +696,17 @@ function Dashboard({ elders, run, demo, add, focus, busy, refresh }) {
               >
                 Run daily sweep now
               </button>
-              <button
-                disabled={busy}
-                onClick={() =>
-                  confirm("Delete all local elders and their history?") &&
-                  run(() => api("reset", {}))
-                }
-              >
-                Reset demo
-              </button>
+              {!__HOSTED__ && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    confirm("Delete all local elders and their history?") &&
+                    run(() => api("reset", {}))
+                  }
+                >
+                  Reset demo
+                </button>
+              )}
             </div>
           </>
         )}
@@ -856,7 +872,11 @@ function App() {
       <footer>
         <div className="bar">
           <b>Thand Watch</b>
-          <span>Local preview · No calls or messages sent</span>
+          <span>
+            {__HOSTED__
+              ? "Shared demo · Use fictional details only"
+              : "Local preview · No calls or messages sent"}
+          </span>
         </div>
       </footer>
     </>
